@@ -43,7 +43,7 @@ def fuzz(seed, runs, clocks, cov=None):
             if rnd.random() < .05: c.hset = 1 << rnd.randrange(8)
             if rnd.random() < .05: c.hclr = rnd.getrandbits(8)
             if cov is not None:
-                pre = [(e.en and e.divc == 0 and e.delay == 0, c.imem[e.pc]) for e in c.eng]
+                pre = [(e.en and e.divc == 0 and e.delay == 0 and not e.bub, c.imem[e.pc] if e.ir is None else e.ir) for e in c.eng]
             c.clock(pads)
             if cov is not None:
                 for (go, w), e in zip(pre, c.eng):
@@ -54,6 +54,7 @@ def fuzz(seed, runs, clocks, cov=None):
             if rnd.random() < .2: c.pop(rnd.randrange(2))
             if rnd.random() < .1: c.abuse(rnd.randrange(2), rnd.getrandbits(32))
             if rnd.random() < .01: c.ctrl(rnd.choice([3, 3, 1, 2]), rnd.getrandbits(2), rnd.choice([0, 0, 1, 2, 3]))
+            if rnd.random() < .1: c.poke(rnd.randrange(64), randword(rnd))
         c.settle()
     return replay()
 def test_random_lockstep():

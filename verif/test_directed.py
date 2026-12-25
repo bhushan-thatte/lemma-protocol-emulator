@@ -71,3 +71,7 @@ def test_isr_count_after_out_and_mov():
     c = two(".cfg push_thr 8\nout isr 3\npush iffull\nout isr 8\npush iffull\nh:\njmp h"); e = c.eng[0]; e.osr = 0xFFFF; e.ocnt = 0
     run(c, 2); assert e.rx == [] and e.icnt == 3; run(c, 2); assert e.rx == [255]
     c = two("in x 9\nmov isr x\nh:\njmp h"); run(c, 2); assert c.eng[0].icnt == 0
+def test_computed_jump_costs_one_tick_only():
+    c = two("set y 5\nmov pc y\nnop\nnop\nnop\nset pins 1\nh:\njmp h"); run(c, 3); assert c.pin_out == 0; run(c, 1); assert c.pin_out == 1
+def test_waiting_engine_keeps_its_prefetched_instruction():
+    c = two("pull\nset x 7\nh:\njmp h"); run(c, 3); c.imem[0] = assemble("set x 9")[0][0]; c.push(0, 1); run(c, 2); assert c.eng[0].x == 7

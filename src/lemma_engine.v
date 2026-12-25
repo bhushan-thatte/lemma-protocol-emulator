@@ -7,8 +7,8 @@ module lemma_engine (
     input  wire        cfg_we,
     input  wire [2:0]  cfg_addr,
     input  wire [31:0] cfg_data,
-    output reg  [5:0]  pc,
-    input  wire [19:0] instr,
+    output wire [5:0]  fetch_a0, fetch_a1,  // next in sequence; jump target, computed jump or start
+    input  wire [19:0] fetch_d0, fetch_d1,
     input  wire [15:0] pins_in,      // synchronized; bits 13-15 are 0
     input  wire [7:0]  irq,
     output reg  [7:0]  irq_set, irq_clr,
@@ -54,13 +54,21 @@ module lemma_engine (
       default: ;
     endcase
 
-  // ---- architectural state
+  // ---- architectural state. `ir` is fetched one tick ahead, so fetch and execute never share a clock.
+  reg [5:0]  pc;                     // address of ir
+  reg [19:0] ir;
+  reg        bub;                    // ir is not valid yet: spend a tick fetching pc
   reg [31:0] x, y, isr, osr, crc, timer;
   reg [5:0]  icnt, ocnt;             // 0..32
   reg [4:0]  delay;
   reg        irqwait;
   reg [15:0] divc;
   wire tick = en & (divc == 16'd0);
+
+  wire go = (delay == 5'd0) & ~bub;  // this tick executes ir
+  wire [5:0] seq = pc == wrap_top ? wrap_bot : pc + 6'd1;
+  assign fetch_a0 = seq;
+  assign fetch_a1 = restart ? start : (bub | ~en) ? pc : ir[5:0];
 
   // ---- helpers
   function [31:0] ror32(input [31:0] v, input [4:0] n);
@@ -78,9 +86,9 @@ module lemma_engine (
   function [15:0] low16(input [3:0] n); low16 = ~(16'hFFFF << n); endfunction
 
   // ---- decode
-  wire [2:0]  op = instr[19:17];
-  wire [4:0]  sd = instr[16:12];
-  wire [11:0] a  = instr[11:0];
+  wire [2:0]  op = ir[19:17];
+  wire [4:0]  sd = ir[16:12];
+  wire [11:0] a  = ir[11:0];
   wire [2:0]  sbits = side_count + {2'b0, side_opt};
   wire [4:0]  dly   = sd & (5'd31 >> sbits);
   wire [4:0]  sval  = sd >> (3'd5 - sbits);
@@ -119,10 +127,10 @@ module lemma_engine (
   wire [5:0]  ocnt_sh = osum > 7'd32 ? 6'd32 : osum[5:0];
 
   // ---- arithmetic
-  wire [32:0] tdiff = {1'b0, timer} - {1'b0, y};
-  wire        early = tdiff[32];                       // timer < y
-  wire        reload = (op == WAIT) & (a[10:9] == 2'd3) & a[11] & ~early & (delay == 0);
-  wire [31:0] timer_inc = (reload ? tdiff[31:0] : timer) + 32'd1;
+  wire        early = timer < y;
+  wire        reload = (op == WAIT) & (a[10:9] == 2'd3) & a[11] & ~early & go;
+  wire [31:0] timer_re  = timer - y + 32'd1;           // own adder: keeps two carry chains out of one path
+  wire [31:0] timer_inc = reload ? timer_re : timer + 32'd1;
   wire [31:0] dec = (a[7] ? x : y) - 32'd1;            // x-- is condition 2, y-- is condition 4
   wire        crc_bit = op == IN ? src[0] : (out_right ? osr[0] : osr[31]);
   wire [31:0] crc_sh = {1'b0, crc[31:1]} ^ (crc[0] ^ crc_bit ? poly : 32'd0);
@@ -133,7 +141,7 @@ module lemma_engine (
   // ---- next state
   reg [31:0] x_n, y_n, isr_n, osr_n, crc_n, timer_n;
   reg [5:0]  icnt_n, ocnt_n, pc_n;
-  reg        irqwait_n, stall, taken, wbit, op_out, op_dir;
+  reg        irqwait_n, stall, taken, comp, wbit, op_out, op_dir;
   reg [15:0] fval;
   reg [3:0]  fbase, fcnt;
   wire [15:0] fm = rol16(low16(fcnt), fbase);
@@ -143,11 +151,11 @@ module lemma_engine (
   always @* begin
     x_n = x; y_n = y; isr_n = isr; osr_n = osr; crc_n = crc; timer_n = timer_inc;
     icnt_n = icnt; ocnt_n = ocnt; irqwait_n = irqwait;
-    pc_n = pc == wrap_top ? wrap_bot : pc + 6'd1;
+    pc_n = seq; comp = 0;
     stall = 0; taken = 0; wbit = 0; tx_pop = 0; rx_push = 0; irq_set = 0; irq_clr = 0;
     op_out = 0; op_dir = 0; fval = odat[15:0]; fbase = out_base; fcnt = out_count;
     out_m = 0; out_v = 0; dir_m = 0; dir_v = 0;
-    if (delay == 0) case (op)
+    if (go) case (op)
       JMP: begin
         case (a[9:6])
           4'd0: taken = 1;
@@ -198,7 +206,7 @@ module lemma_engine (
             4'd2: y_n = odat;
             4'd4: begin isr_n = odat; icnt_n = n; end
             4'd8: op_dir = 1;
-            4'd9: pc_n = odat[5:0];
+            4'd9: begin pc_n = odat[5:0]; comp = 1; end
             default: ;
           endcase
         end
@@ -224,7 +232,7 @@ module lemma_engine (
           4'd6: timer_n = mval;
           4'd7: crc_n = mval;
           4'd8: op_dir = 1;
-          4'd9: pc_n = mval[5:0];
+          4'd9: begin pc_n = mval[5:0]; comp = 1; end
           default: ;
         endcase
       end
@@ -247,7 +255,7 @@ module lemma_engine (
         endcase
       end
     endcase
-    if (delay == 0) begin
+    if (go) begin
       if (op_out) begin out_m = fm; out_v = fv; end
       if (op_dir) begin dir_m = fm; dir_v = fv; end
       if (side && !side_dir) begin out_v = (out_v & ~sm) | sv; out_m = out_m | sm; end   // side-set wins
@@ -261,10 +269,10 @@ module lemma_engine (
 
   always @(posedge clk or negedge rst_n)
     if (!rst_n) begin
-      pc <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
+      pc <= 0; ir <= 0; bub <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
       icnt <= 0; ocnt <= 6'd32; delay <= 0; irqwait <= 0; divc <= 0; stalled <= 0;
     end else if (restart) begin
-      pc <= start; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
+      pc <= start; ir <= fetch_d1; bub <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
       icnt <= 0; ocnt <= 6'd32; delay <= 0; irqwait <= 0; divc <= 0; stalled <= 0;
     end else if (en) begin
       divc <= tick ? (div == 0 ? 16'd0 : div - 16'd1) : divc - 16'd1;
@@ -272,10 +280,14 @@ module lemma_engine (
         x <= x_n; y <= y_n; isr <= isr_n; osr <= osr_n; crc <= crc_n; timer <= timer_n;
         icnt <= icnt_n; ocnt <= ocnt_n; irqwait <= irqwait_n;
         if (delay != 0) delay <= delay - 5'd1;
+        else if (bub) begin ir <= fetch_d1; bub <= 0; end
         else begin
           stalled <= stall;
-          if (!stall) begin pc <= pc_n; delay <= dly; end
+          if (!stall) begin
+            pc <= pc_n; delay <= dly; bub <= comp;
+            ir <= comp ? 20'd0 : taken ? fetch_d1 : fetch_d0;
+          end
         end
       end
-    end
+    end else ir <= fetch_d1;           // stopped: follow memory, so a start never runs a stale word
 endmodule

@@ -43,6 +43,7 @@ class Engine:
         s.icnt, s.ocnt = 0, 32
         s.crc, s.timer, s.delay, s.divc = 0, 0, 0, 0
         s.irqwait = False
+        s.ir, s.bub = None, False       # prefetched instruction; None = fetch at start
         s.stalled = False
     def state(s):
         return (s.pc, s.x, s.y, s.isr, s.osr, s.icnt, s.ocnt, s.crc, s.timer, s.delay, s.irqwait,
@@ -80,7 +81,9 @@ class Chip:
         irq0 = s.irq
         for e in s.eng:
             e.txpre, e.rxpre = len(e.tx), len(e.rx)
-            if not e.en: continue
+            if not e.en:
+                e.ir = s.imem[e.pc]            # stopped: follow memory
+                continue
             if e.divc == 0:
                 s.tick(e, inp, irq0); e.divc = max(e.cfg.div, 1) - 1
             else: e.divc -= 1
@@ -101,7 +104,9 @@ class Chip:
         timer1 = (e.timer + 1) & M32
         if e.delay:
             e.delay -= 1; e.timer = timer1; s.refill(e); return
-        w = s.imem[e.pc]
+        if e.bub:                              # a computed jump costs one tick to fetch its target
+            e.bub = False; e.ir = s.imem[e.pc]; e.timer = timer1; s.refill(e); return
+        w = s.imem[e.pc] if e.ir is None else e.ir
         op, sd, a = w >> 17, (w >> 12) & 31, w & 0xFFF
         sbits = c.side_count + c.side_opt
         dly = sd & mask(5 - sbits)
@@ -114,7 +119,7 @@ class Chip:
         def dirs(base, cnt, v): s.dirw.append(s.field(base, cnt, v))
         def crcbit(b): e.crc = (e.crc >> 1) ^ (c.crc_poly if (e.crc ^ b) & 1 else 0)
         nxt = c.wrap_bot if e.pc == c.wrap_top else (e.pc + 1) % IMEM
-        stall = False
+        stall = comp = False
         if op == JMP:
             k = a >> 6
             nb = (e.osr if c.out_right else e.osr >> 31) & 1
@@ -156,7 +161,7 @@ class Chip:
                 elif k == 2: e.y = d
                 elif k == 4: e.isr = d; e.icnt = n
                 elif k == 8: dirs(c.out_base, c.out_count, d)
-                elif k == 9: nxt = d & 63
+                elif k == 9: nxt = d & 63; comp = True
         elif op == PUSHPULL:
             pull, iff, blk = a >> 11, a >> 10 & 1, a >> 9 & 1
             if pull:
@@ -180,7 +185,7 @@ class Chip:
             elif k == 6: timer1 = v
             elif k == 7: e.crc = v
             elif k == 8: dirs(c.out_base, c.out_count, v)
-            elif k == 9: nxt = v & 63
+            elif k == 9: nxt = v & 63; comp = True
         elif op == IRQ:
             m, i = a >> 10, a & 7
             if m == 0: s.irqs |= 1 << i
@@ -199,7 +204,10 @@ class Chip:
             (dirs if c.side_dir else pins)(c.side_base, c.side_count, sval)
         e.stalled = bool(stall)
         e.timer = timer1
-        if not stall: e.pc = nxt; e.delay = dly
+        if not stall:
+            e.pc = nxt; e.delay = dly; e.bub = comp
+            e.ir = 0 if comp else s.imem[nxt]  # fetched now: later writes to this address are not seen
+        else: e.ir = w
         s.refill(e)
     @staticmethod
     def refill(e):

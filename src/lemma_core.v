@@ -39,7 +39,7 @@ module lemma_core #(parameter N = 2) (
   wire [N*16-1:0] om, ov, dm, dv;
   genvar g;
   generate for (g = 0; g < N; g = g + 1) begin : eng
-    wire [5:0]  pc;
+    wire [5:0]  fa0, fa1;
     wire [31:0] tx_head, rx_data;
     wire tx_empty, rx_full, tx_pop, rx_push;
     wire restart = ctrl_we & cfg_data[8 + g];
@@ -47,7 +47,7 @@ module lemma_core #(parameter N = 2) (
     lemma_engine e (
       .clk(clk), .rst_n(rst_n), .en(en[g]), .restart(restart),
       .cfg_we(cfg_we[g]), .cfg_addr(cfg_addr), .cfg_data(cfg_data),
-      .pc(pc), .instr(imem[pc]), .pins_in({3'd0, sync1}), .irq(irq),
+      .fetch_a0(fa0), .fetch_a1(fa1), .fetch_d0(imem[fa0]), .fetch_d1(imem[fa1]), .pins_in({3'd0, sync1}), .irq(irq),
       .irq_set(is[g*8 +: 8]), .irq_clr(ic[g*8 +: 8]),
       .out_m(om[g*16 +: 16]), .out_v(ov[g*16 +: 16]), .dir_m(dm[g*16 +: 16]), .dir_v(dv[g*16 +: 16]),
       .tx_head(tx_head), .tx_empty(tx_empty), .rx_full(rx_full),
