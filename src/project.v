@@ -15,7 +15,7 @@ module tt_um_bhushan_thatte_lemma (
     input  wire       clk,
     input  wire       rst_n
 );
-  localparam N = 2;                 // engines, 1 to 4
+  localparam N = 4;                 // engines, 1 to 4
 
   // Release reset synchronously so every flop leaves it on the same edge.
   reg [1:0] rst_s;
