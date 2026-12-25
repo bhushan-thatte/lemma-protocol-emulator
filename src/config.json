@@ -40,7 +40,6 @@
 
   "//": "Buffer long wires and slow edges early. Unbuffered, a minimum-size gate on a 1 mm wire costs 3 ns at the slow corner.",
   "//": "Do not enable PL_TIMING_DRIVEN: it made the wires 50-70% longer on this design.",
-  "DESIGN_REPAIR_MAX_WIRE_LENGTH": 500,
   "DESIGN_REPAIR_MAX_SLEW_PCT": 60,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
