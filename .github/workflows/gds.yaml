@@ -18,6 +18,15 @@ jobs:
         with:
           pdk: ihp-sg13cmos5l # or ihp-sg13g2
 
+      - name: Show final timing (also when the build fails)
+        if: always()
+        run: |
+          for d in runs/wokwi/*-openroad-stapostpnr; do
+            [ -d "$d" ] || continue
+            for c in "$d"/nom_slow* "$d"/nom_typ*; do echo "=== $c"; cat "$c"/ws.max.rpt "$c"/ws.min.rpt 2>/dev/null; done
+            head -c 60000 "$(ls -d "$d"/nom_slow*)"/max.rpt
+          done
+
   precheck:
     needs: gds
     runs-on: ubuntu-26.04
