@@ -39,7 +39,7 @@
   },
   "PL_RESIZER_SETUP_SLACK_MARGIN": 1.0,
 
-  "//": "Antenna jumpers break the router's guides on this kit (DRT-0218), so fix antennas with diodes only.",
+  "//": "Fix antennas with diodes only, no wire jumpers. (This did not cure DRT-0218, seen only with 3 or 4 engines.)",
   "GRT_ANTENNA_REPAIR_DIODE_ONLY": true,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",

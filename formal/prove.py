@@ -1,7 +1,7 @@
 """Prove a compiled program against its pin-level specification on the unmodified RTL.
-usage: python3 formal/prove.py uart_tx [firmware.lem [rtl_dir]] [-a: list every failing obligation] [-c: cover only]"""
+usage: python3 formal/prove.py uart_tx [firmware.lem [rtl_dir]] [-a: list every failing obligation] [-c: cover only] [-r: only look for a real failure]"""
 import sys, re, copy, pathlib, subprocess, time, shutil
-ALL, COVER = "-a" in sys.argv, "-c" in sys.argv; sys.argv = [a for a in sys.argv if a not in ("-a", "-c")]
+ALL, COVER, HUNT = (f in sys.argv for f in ("-a", "-c", "-r")); sys.argv = [a for a in sys.argv if a not in ("-a", "-c", "-r")]
 R = pathlib.Path(__file__).resolve().parent.parent; sys.path[:0] = [str(R/"tools")]
 from asm import assemble; from sim import Chip
 name = sys.argv[1]; src = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else R/"prog"/f"{name}.lem"
@@ -64,7 +64,7 @@ def run(tag, mode, depth, ys_=None, cap=150):
     t0 = time.time(); r = subprocess.run(["timeout", "-k", "5", str(cap), "sby", "-f", f"{tag}.sby"], cwd=W, capture_output=True, text=True)
     return r.returncode, r.stdout, time.time() - t0
 # ---- small specs go to the solver whole; `prove: split` gives it one obligation per assertion (see split.py)
-if COVER: rc, how, dt = 0, "", 0
+if COVER or HUNT: rc, how, dt = int(HUNT), "", 0
 elif "prove: split" not in spec:
     rc, out, dt = run("prove", "prove", 2); how = ""
 else:

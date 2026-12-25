@@ -2,7 +2,7 @@
 // The other devices on the bus are free inputs: any acknowledge, any read data, any amount of clock stretching.
 // Part 1 is the claim. Part 2 is proved too, so a wrong hint can only make the proof fail.
 // prove: split
-// prove: cover-depth=300
+// prove: cover-depth=330
 // prove: idle-pads=3
 // prove: q-bits=11
 `default_nettype none
@@ -81,12 +81,17 @@ module proof (
     s_rxn:    assert (rcnt == rxc || (rcnt == rxc + 3'd1 && mscl));       // one word per nine bits, before SCL falls again
     s_rxd:    assert (rxc == 0 || rx_head == {23'd0, rq[0]});             // holding exactly the bits on the wire
   end
+`ifdef SPEC_ONLY
+  localparam [31:0] W0 = 32'hA9600000;              // no STOP, so the second word opens with a repeated START
+`else
+  localparam [31:0] W0 = 32'hE9600000;
+`endif
 `ifdef FAST
-  // One concrete bus for covers and counterexamples: a device that answers with its own bits and once stretches SCL.
+  // One concrete bus for covers and counterexamples: a device that answers with its own bits and stretches SCL.
   reg [9:0] now = 0; reg hold = 0; reg bits = 1;
-  always @* assume (push == (now < 2) && data == (now == 0 ? 32'hE9600000 : 32'hCFA00000) && !pop && dscl == !hold && dsda == bits && others == 0);
+  always @* assume (push == (now < 2) && data == (now == 0 ? W0 : 32'hCFA00000) && !pop && dscl == !hold && dsda == bits && others == 0);
   always @(posedge clk) begin
-    now <= now + 10'd1; hold <= now < 120 && (hold || (now > 80 && !mscl));
+    now <= now + 10'd1; hold <= (now < 120 || (now > 124 && now < 150)) && (hold || (now > 80 && !mscl));   // two bits in a row
     if (!mscl && !pmscl && cu == 1) bits <= now[4] | now[1];
   end
   always @* c_txn: cover (stop && rcnt == 1 && now > 120 && !rb[4]);
