@@ -19,9 +19,10 @@
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
   "CLOCK_PERIOD": 16.6,
 
-  "//": "Speed-oriented synthesis. Area-oriented mapping turns x-- into a 32-bit ripple that fails at the slow corner.",
+  "//": "Map for area. Speed-oriented mapping makes a third more cells and up to twice the wire, which routes badly and ends",
+  "//": "up slower. The wide arithmetic that area mapping would ruin is built by hand in lemma_arith.v.",
   "//": "The pad library is visible to synthesis, so keep pads out of the logic.",
-  "SYNTH_STRATEGY": "DELAY 4",
+  "SYNTH_STRATEGY": "AREA 0",
   "EXTRA_EXCLUDED_CELLS": ["sg13cmos5l_IOPad*"],
 
   "//": "The SG13CMOS5L kit has no fitted wire RC, so placement and repair see wires far better than the final extraction does.",
@@ -38,10 +39,8 @@
   },
   "PL_RESIZER_SETUP_SLACK_MARGIN": 1.0,
 
-  "//": "Buffer long wires and slow edges early. Unbuffered, a minimum-size gate on a 1 mm wire costs 3 ns at the slow corner.",
-  "//": "Do not enable PL_TIMING_DRIVEN: it made the wires 50-70% longer on this design.",
-  "DESIGN_REPAIR_MAX_WIRE_LENGTH": 500,
-  "DESIGN_REPAIR_MAX_SLEW_PCT": 60,
+  "//": "Antenna jumpers break the router's guides on this kit (DRT-0218), so fix antennas with diodes only.",
+  "GRT_ANTENNA_REPAIR_DIODE_ONLY": true,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,

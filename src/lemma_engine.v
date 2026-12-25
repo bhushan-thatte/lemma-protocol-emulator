@@ -64,7 +64,8 @@ module lemma_engine (
   reg [4:0]  delay;
   reg        irqwait;
   reg [15:0] divc;
-  wire tick = en & (divc == 16'd0);
+  reg        dz;                     // divc == 0, kept ready because every path starts from the tick
+  wire tick = en & dz;
 
   wire go = (delay == 5'd0) & ~bub;  // this tick executes ir
   // Successors of both addresses being fetched. Wrap settings are therefore read one step ahead:
@@ -131,11 +132,16 @@ module lemma_engine (
   wire [5:0]  ocnt_sh = osum > 7'd32 ? 6'd32 : osum[5:0];
 
   // ---- arithmetic
-  wire        early = timer < y;
+  wire        early;                                   // timer < y
+  wire [31:0] timer_re, timer_dn;
+  lemma_sub1 since (.a(timer), .b(y), .diff1(timer_re), .lt(early));
   wire        reload = (op == WAIT) & (a[10:9] == 2'd3) & a[11] & ~early & go;
-  wire [31:0] timer_re  = timer - y + 32'd1;           // own adder: keeps two carry chains out of one path
-  wire [31:0] timer_inc = reload ? timer_re : timer + 32'd1;
-  wire [31:0] dec = (a[7] ? x : y) - 32'd1;            // x-- is condition 2, y-- is condition 4
+  wire [31:0] timer_inc = reload ? timer_re : ~timer_dn;     // ~(~t - 1) = t + 1
+  /* verilator lint_off PINCONNECTEMPTY */
+  lemma_dec up (.v(~timer), .dec(timer_dn), .nz());
+  /* verilator lint_on PINCONNECTEMPTY */
+  wire [31:0] dec; wire nonzero;
+  lemma_dec down (.v(a[7] ? x : y), .dec(dec), .nz(nonzero));   // x-- is condition 2, y-- is condition 4
   wire        crc_bit = op == IN ? src[0] : (out_right ? osr[0] : osr[31]);
   wire [31:0] crc_sh = {1'b0, crc[31:1]} ^ (crc[0] ^ crc_bit ? poly : 32'd0);
   wire [31:0] mval = a[5:4] == 2'd1 ? ~src : a[5:4] == 2'd2 ? rev32(src) : src;
@@ -164,9 +170,9 @@ module lemma_engine (
         case (a[9:6])
           4'd0: taken = 1;
           4'd1: taken = x == 0;
-          4'd2: begin taken = x != 0; x_n = dec; end
+          4'd2: begin taken = nonzero; x_n = dec; end
           4'd3: taken = y == 0;
-          4'd4: begin taken = y != 0; y_n = dec; end
+          4'd4: begin taken = nonzero; y_n = dec; end
           4'd5: taken = x != y;
           4'd6: taken = pins_in[jmp_pin];
           4'd7: taken = ~osr_empty;
@@ -274,12 +280,13 @@ module lemma_engine (
   always @(posedge clk or negedge rst_n)
     if (!rst_n) begin
       pc <= 0; seq <= 0; ir <= 0; bub <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
-      icnt <= 0; ocnt <= 6'd32; delay <= 0; irqwait <= 0; divc <= 0; stalled <= 0;
+      icnt <= 0; ocnt <= 6'd32; delay <= 0; irqwait <= 0; divc <= 0; dz <= 1; stalled <= 0;
     end else if (restart) begin
       pc <= start; seq <= seq_a1; ir <= fetch_d1; bub <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
-      icnt <= 0; ocnt <= 6'd32; delay <= 0; irqwait <= 0; divc <= 0; stalled <= 0;
+      icnt <= 0; ocnt <= 6'd32; delay <= 0; irqwait <= 0; divc <= 0; dz <= 1; stalled <= 0;
     end else if (en) begin
       divc <= tick ? (div == 0 ? 16'd0 : div - 16'd1) : divc - 16'd1;
+      dz <= tick ? div[15:1] == 15'd0 : divc == 16'd1;
       if (tick) begin
         x <= x_n; y <= y_n; isr <= isr_n; osr <= osr_n; crc <= crc_n; timer <= timer_n;
         icnt <= icnt_n; ocnt <= ocnt_n; irqwait <= irqwait_n;

@@ -13,8 +13,8 @@
     .tx_data(data), .rx_head(rx_head), .tx_count(txc), .rx_count(rxc), .irq(), .en(), .stalled());
   wire accept = push & (txc < 4);                   // the host sees a full FIFO and the chip refuses the word
 
-  wire [5:0] e_pc, e_seq, e_wt, e_wb, e_ocnt, e_icnt; wire [4:0] e_delay; wire [31:0] e_x, e_osr, e_isr;
-  wire [15:0] e_divc, e_div; wire [19:0] e_ir; wire e_bub, e_en;
+  wire [5:0] e_pc, e_seq, e_wt, e_wb, e_ocnt, e_icnt; wire [4:0] e_delay; wire [31:0] e_x, e_y, e_osr, e_isr;
+  wire [15:0] e_divc, e_div; wire [19:0] e_ir; wire e_bub, e_en, e_dz;
   wire [12:0] e_sync0, e_sync1; wire [14:0] e_out; wire [7:0] e_oe;
   wire [1:0] tx_rp, tx_wp, rx_rp, rx_wp; wire [31:0] tx_m0, tx_m1, tx_m2, tx_m3, rx_m0, rx_m1, rx_m2, rx_m3;
   function [31:0] txw(input [1:0] i); txw = i == 0 ? tx_m0 : i == 1 ? tx_m1 : i == 2 ? tx_m2 : tx_m3; endfunction
@@ -24,7 +24,7 @@
     assume (e_div == div);                          // the divider register holds that constant
 `ifndef SPEC_ONLY
     g_en:   assert (e_en && !e_bub);
-    g_div:  assert (e_divc < D);
+    g_div:  assert (e_divc < D && e_dz == (e_divc == 0));
     g_seq:  assert (e_seq == (e_pc == e_wt ? e_wb : e_pc + 6'd1));
     g_txp:  assert (txc <= 4 && tx_wp == tx_rp + txc[1:0]);
     g_rxp:  assert (rxc <= 4 && rx_wp == rx_rp + rxc[1:0]);
