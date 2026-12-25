@@ -1,0 +1,38 @@
+; 10BASE-T frame transmit at 60 MHz: 6 clocks per Manchester bit, FCS made by the CRC unit.
+; FIFO: preamble+SFD as two words, then the frame, 32 bits per word, LSB first.
+.cfg pin_oe 1
+.cfg autopull 1
+.cfg crc_out 1
+.cfg crc_poly 0xEDB88320
+.wrap_target
+idle:
+  jmp !osre go
+  jmp idle
+go:
+  set x 31
+  set y 31
+pre1:
+  mov pins !osr [2]
+  out pins 1 [1]
+  jmp x-- pre1
+pre2:
+  mov pins !osr [2]
+  out pins 1
+  mov crc !null         ; ends as all ones, exactly when the frame starts
+  jmp y-- pre2
+data:
+  mov pins !osr [2]
+  out pins 1 [1]
+  jmp !osre data
+  mov pins crc          ; first half of FCS bit 0, while OSR and X are loaded
+  mov osr !crc
+  set x 31
+fcs:
+  out pins 1 [1]
+  jmp !x done
+  mov pins !osr [1]
+  jmp x-- fcs
+done:
+  set pins 1 [17]       ; TP_IDL
+  set pins 0
+.wrap

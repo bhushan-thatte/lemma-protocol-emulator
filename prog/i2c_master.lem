@@ -1,0 +1,36 @@
+; I2C master with repeated START, ACK read-back and clock stretching. SDA=P0 SCL=P1, open drain
+; FIFO word: [31] START first  [30] STOP after  [29:22] byte  [21] ACK slot (1 = listen)
+.side_set 1 opt
+.cfg side_base 1
+.cfg od_mask 3
+.cfg pin_out 3
+.cfg pin_oe 3
+.cfg out_right 0
+.cfg in_right 0
+.cfg autopush 1
+.cfg push_thr 9
+.wrap_target
+top:
+  pull
+  out x 1
+  out y 1
+  jmp !x data
+  set pins 1 [7]
+  nop side 1 [3]
+  wait 1 pin 1 [7]
+  set pins 0 [7]
+  nop side 0 [3]
+data:
+  set x 8
+bit:
+  out pins 1 [6]
+  nop side 1
+  wait 1 pin 1 [3]
+  in pins 1 [2]
+  jmp x-- bit side 0 [2]
+  jmp !y top
+  set pins 0 [7]
+  nop side 1
+  wait 1 pin 1 [7]
+  set pins 1 [7]
+.wrap

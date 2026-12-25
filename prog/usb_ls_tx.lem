@@ -1,0 +1,35 @@
+; USB low-speed packet transmit: NRZI, bit stuffing, SE0/J end of packet. 8 ticks per bit.
+; P0=D+ P1=D-. FIFO: one byte per word, SYNC first. Every path through a bit takes 8 ticks.
+.cfg out_count 2
+.cfg set_count 2
+.cfg autopull 1
+.cfg pull_thr 8
+.wrap_target
+idle:
+  jmp !osre go
+  jmp idle
+go:
+  set y 2               ; J
+  mov pins y
+  set pindirs 3
+  set x 5
+bit:
+  jmp osrb one
+toggle:
+  mov y !y
+  mov pins y
+  set x 5 [1]
+next:
+  out null 1
+  jmp !osre bit [1]
+  nop [1]
+  set pins 0 [15]       ; SE0 for two bits
+  set pins 2 [7]        ; J
+  set pindirs 0
+  jmp idle
+one:
+  jmp x-- hold
+  jmp toggle [6]        ; sixth 1 in a row: finish this bit, then send a stuffed 0
+hold:
+  jmp next [2]
+.wrap

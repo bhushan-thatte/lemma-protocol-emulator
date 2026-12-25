@@ -1,0 +1,36 @@
+; Unknown-baud UART receive. First byte must be 0x55 ('U'): its start bit is one bit wide,
+; so the program times it, then samples every later byte with that period. No host maths.
+.cfg push_thr 8
+.cfg in_right 1
+  wait 1 pin 0
+  wait 0 pin 0
+  mov timer null
+  wait 1 pin 0 [1]      ; the extra tick repays the timer reset
+  mov isr timer         ; bit period in ticks
+  mov x isr
+  mov y isr
+  push                  ; report the period to the host
+  mov timer null
+  set x 7               ; skip the rest of the sync byte
+skip:
+  wait timer reload
+  jmp x-- skip
+  wait 1 pin 0
+.wrap_target
+  wait 0 pin 0
+  mov timer null
+  mov osr y             ; keep the full period
+  mov isr y
+  in null 1             ; period / 2
+  mov y isr
+  mov isr null
+  wait timer reload     ; middle of the start bit
+  mov y osr
+  set x 7
+bit:
+  wait timer reload
+  in pins 1
+  jmp x-- bit
+  wait timer reload     ; middle of the stop bit
+  push
+.wrap

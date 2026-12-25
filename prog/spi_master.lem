@@ -1,0 +1,15 @@
+; SPI mode 0 master, 4 ticks per bit, MSB first, full duplex. MOSI=out, SCK=side, MISO=in
+; MISO is sampled on the last tick of SCK high, which absorbs the 2-clock input synchronizer.
+.side_set 1
+.cfg side_base 1
+.cfg in_base 2
+.cfg out_right 0
+.cfg in_right 0
+.cfg autopull 1
+.cfg autopush 1
+.cfg pull_thr 8
+.cfg push_thr 8
+.cfg pin_oe 3
+  out pins 1 side 0 [1]
+  nop side 1
+  in pins 1 side 1

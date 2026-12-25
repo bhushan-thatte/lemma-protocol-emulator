@@ -1,0 +1,19 @@
+; UART 8N1 receive, 8 ticks per bit, checks the stop bit. IRQ 0 = framing error
+.cfg push_thr 8
+.cfg in_right 1
+  wait 1 pin 0          ; never mistake a low line at power-up for a start bit
+.wrap_target
+start:
+  wait 0 pin 0
+  set x 7 [9]           ; sample a tick early: leaves time to re-arm for a fast sender
+bit:
+  in pins 1
+  jmp x-- bit [6]
+  jmp pin good
+  irq set 0
+  wait 1 pin 0
+  mov isr null
+  jmp start
+good:
+  push
+.wrap

@@ -1,0 +1,16 @@
+name: verify
+on: [push, workflow_dispatch]
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y verilator
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: pip install pytest==8.4.2 rp2040-pio-emulator
+      - name: Lint
+        run: verilator --lint-only -Wall --top-module tt_um_bhushan_thatte_lemma src/*.v
+      - name: Golden model, firmware, and RTL lockstep
+        run: python -m pytest -q verif

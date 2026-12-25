@@ -1,0 +1,9 @@
+; UART 8N1 transmit, 8 ticks per bit. FIFO word: byte in [7:0]
+.side_set 1 opt
+.cfg pin_out 1
+.cfg pin_oe 1
+  pull side 1 [7]       ; stop bit, or idle while the FIFO is empty
+  set x 7 side 0 [7]    ; start bit
+bit:
+  out pins 1
+  jmp x-- bit [6]

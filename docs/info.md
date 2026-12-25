@@ -1,20 +1,17 @@
-<!---
-
-This file is used to generate your project datasheet. Please fill in the information below and delete any unused
-sections.
-
-You can also include images in this folder and reference them in the markdown. Each image must be less than
-512 kb in size, and the combined size of all images must be less than 1 MB.
--->
-
 ## How it works
 
-Explain how your project works
+Lemma is a small programmable processor for pins. Each engine runs one instruction per tick from a shared
+64-word instruction memory and can read pins, drive pins, wait for edges, times or flags, shift data
+through 32-bit registers and FIFOs, and compute CRCs. No protocol is built into the chip: UART, SPI, I2C
+and the rest are programs loaded over the host SPI port.
 
 ## How to test
 
-Explain how to use your project
+Reset the chip, then talk to the host port (SPI mode 0, SCK up to clk/4 for writes and clk/6 for reads).
+Send `0xA0`, a dummy byte, and read 32 bits: the answer starts with `4C 45 4D` ("LEM"). `test/test.py`
+shows how to load each program in `prog/` and use it. Command formats are listed at the top of
+`src/lemma_host.v`.
 
 ## External hardware
 
-List external hardware used in your project (e.g. PMOD, LED display, etc), if any
+None for the self-checks. To talk to real devices, connect them to the engine pins.
