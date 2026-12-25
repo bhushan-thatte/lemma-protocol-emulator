@@ -1,0 +1,66 @@
+"""Prove a compiled program against its pin-level specification on the unmodified RTL.
+usage: python3 formal/prove.py uart_tx [firmware.lem [rtl_dir]]"""
+import sys, copy, pathlib, subprocess, time, shutil
+R = pathlib.Path(__file__).resolve().parent.parent; sys.path[:0] = [str(R/"tools")]
+from asm import assemble; from sim import Chip
+name = sys.argv[1]; src = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else R/"prog"/f"{name}.lem"
+W = R/"formal/work"/(name + "_" + src.stem); shutil.rmtree(W, ignore_errors=True); W.mkdir(parents=True)
+words, cfg, chip, _ = assemble(src.read_text())
+
+# ---- harvest: walk every reachable combination of engine control state, FIFO level and spec position on
+# the golden model, letting the host push or not push at every step. Data does not steer this program.
+rel = {}
+c = Chip([cfg]); c.imem[:len(words)] = words; c.eng[0].en = True
+for k, v in chip.items(): setattr(c, k, v)
+todo, seen = [(c, False, 0)], set()
+while todo:
+    c, busy, t = todo.pop(); e = c.eng[0]; pin = c.pad_out() & 1
+    key = (e.pc, e.delay, e.x, e.ocnt, len(e.tx), busy, t, pin)
+    if key in seen: continue
+    seen.add(key); start = not busy and not pin; t = 0 if start else t
+    rel.setdefault(key[:4], set()).add(t if busy or start else 80)
+    if busy or start: busy = t != 79; t = t + 1 if busy else 0
+    for push in (0, 1):
+        d = copy.deepcopy(c); d.clock(0)
+        if push and d.can_push(0): d.push(0, 0)
+        todo.append((d, busy, t))
+v = ["reg rel; always @* begin rel = 0; case ({e_pc, e_delay, e_x, e_ocnt})"]
+for (pc, d, x, o), s in sorted(rel.items()):
+    ok = " || ".join(f"mon=={m}" for m in sorted(s))
+    v.append(f"  {{6'd{pc},5'd{d},32'd{x},6'd{o}}}: rel = e_ir=={c.imem[pc]} && ({ok});")
+(W/"rel.vh").write_text("\n".join(v) + "\n  default: ; endcase end\n")
+print(f"explored {len(seen)} model states: {len(rel)} control states, {sum(map(len, rel.values()))} state pairs")
+
+# ---- the loaded chip: registers start at the state the host leaves behind
+E = "core.eng[0].e."
+init = {E+f: (getattr(cfg, f), n) for f, n in dict(wrap_bot=6, wrap_top=6, start=6, out_base=4, out_count=4, set_base=4, set_count=3, side_base=4,
+    side_count=3, side_opt=1, side_dir=1, in_base=4, jmp_pin=4, out_right=1, in_right=1, autopull=1, autopush=1, crc_out=1, crc_in=1).items()}
+init |= {E+"pull_thr": (cfg.pull_thr & 31, 5), E+"push_thr": (cfg.push_thr & 31, 5), E+"poly": (cfg.crc_poly, 32), E+"pc": (cfg.start, 6), E+"ir": (words[cfg.start], 20),
+    "core.pin_out": (chip.get("pin_out", 0), 15), "core.pin_oe": (chip.get("pin_oe", 0), 8), "core.od_mask": (chip.get("od_mask", 0), 8), "core.en": (1, 1), "core.irq": (0, 8)}
+init |= {E+f: (0, n) for f, n in dict(bub=1, x=32, y=32, isr=32, osr=32, crc=32, timer=32, icnt=6, delay=5, irqwait=1, divc=16, stalled=1).items()} | {E+"ocnt": (32, 6)}
+for f in ("tx", "rx"): init |= {f"core.eng[0].{f}.{r}": (0, n) for r, n in dict(rp=2, wp=2, count=3).items()}
+for i in range(64): init[f"core.imem[{i}]"] = (words[i] if i < len(words) else 0, 20)
+conn = dict(e_pc="pc", e_delay="delay", e_x="x", e_osr="osr", e_ocnt="ocnt", e_divc="divc", e_ir="ir", e_bub="bub", e_div="div")
+ys = [f"read_verilog -sv -formal -I{W} {R}/formal/{name}.sv", f"read_verilog {R}/src/lemma_core.v {R}/src/lemma_engine.v {R}/src/lemma_fifo.v",
+      "hierarchy -check -top proof", "proc", "flatten", "select -assert-count 1 w:core.imem[63]"]
+ys += [f"connect -set {a} \\{E}{b}" for a, b in conn.items()] + ["connect -set e_en \\core.en", "connect -set f_rp \\core.eng[0].tx.rp", "connect -set f_wp \\core.eng[0].tx.wp",
+      *(f"connect -set m{i} \\core.eng[0].tx.mem[{i}]" for i in range(4))]
+for n, (val, wid) in init.items(): ys += [f"select -assert-count 1 w:{n}", f"setattr -set init {wid}'b{val:0{wid}b} w:{n}"]
+ys += ["opt -keepdc", "opt_clean"]
+RTL = pathlib.Path(sys.argv[3]) if len(sys.argv) > 3 else R/"src"
+ys = [l.replace(f"{R}/src", str(RTL)) for l in ys]
+fast = [f"setattr -set init 16'd1 w:{E}div"] + [f"setattr -set init 32'd0 w:core.eng[0].tx.mem[{i}]" for i in range(4)] + ["setattr -set init 8'd0 w:q[*", "opt -keepdc"]
+def run(tag, mode, depth, extra=()):
+    (W/f"{tag}.sby").write_text(f"[options]\nmode {mode}\ndepth {depth}\n\n[engines]\nsmtbmc yices\n\n[script]\n" + "\n".join(ys[:3] + list(extra) + ys[3:]) + "\nprep -top proof\n")
+    t0 = time.time(); r = subprocess.run(["timeout", "-k", "5", "300", "sby", "-f", f"{tag}.sby"], cwd=W, capture_output=True, text=True)
+    return r.returncode, r.stdout, time.time() - t0
+rc, out, dt = run("prove", "prove", 2)
+if rc == 0:
+    print(f"PROVED for all data, host timing and dividers, no cycle limit ({dt:.0f} s)")
+    ys[0] = ys[0].replace("read_verilog", "read_verilog -DFAST"); ys[-2:-2] = fast; rc, out, dt = run("cover", "cover", 95)
+    n = len([l for l in out.splitlines() if "reached cover" in l.lower() and "summary" not in l]); print(f"cover: {'reached' if rc == 0 else 'FAILED'} ({dt:.0f} s)"); sys.exit(rc)
+print("not proved; looking for a real failure from the loaded state")
+ys[0] = ys[0].replace("read_verilog", "read_verilog -DFAST -DSPEC_ONLY"); ys[-2:-2] = fast; rc, out, dt = run("refute", "bmc", 180)
+bad = sorted({l.split("proof.")[1].split(" at ")[0] for l in out.splitlines() if "summary" in l and "failed assertion" in l})
+step = [l.split("step ")[1].split(".")[0] for l in out.splitlines() if "Checking assertions in step" in l][-1:]
+print(f"REFUTED: {bad} at clock {step[0]} ({dt:.0f} s)" if bad else f"no failure within 180 clocks ({dt:.0f} s)"); sys.exit(1)
