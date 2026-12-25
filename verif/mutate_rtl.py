@@ -2,8 +2,8 @@
 import pathlib, shutil, tempfile, sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import rtl, test_rtl
-S = rtl.R/"src"; E, C, F = "lemma_engine.v", "lemma_core.v", "lemma_fifo.v"
-M = [(E,"timer_re  = timer - y + 32'd1","timer_re  = timer - y"),(E,"& ~early & go","& ~early"),(E,"early = timer < y","early = timer <= y"),(E,"fetch_a0 == wrap_top ?","fetch_a0 > wrap_top ?"),(E,"fetch_a1 == wrap_top ?","fetch_a1 > wrap_top ?"),(E,"seq <= taken ? seq_a1 : seq_a0;","seq <= seq_a0;"),(E,"ir <= fetch_d1; seq <= seq_a1; bub","ir <= fetch_d1; bub"),(E,"ir <= fetch_d1; seq <= seq_a1; end","ir <= fetch_d1; end"),
+S = rtl.R/"src"; E, C, F, A = "lemma_engine.v", "lemma_core.v", "lemma_fifo.v", "lemma_arith.v"
+M = [(A,"{c[30:0], 1'b1}","{c[30:0], 1'b0}"),(A,"~(c[31] | k04)","~k04"),(A,"k12 = k11 ? g1[1] : g0[1]","k12 = g0[1]"),(A,"lo | a[4], lo,","a[4], lo,"),(E,"div[15:1] == 15'd0","div == 16'd0"),(E,"divc == 16'd1;","divc == 16'd2;"),(E,"reload ? timer_re","early ? timer_re"),(E,"& ~early & go","& ~early"),(E,"fetch_a0 == wrap_top ?","fetch_a0 > wrap_top ?"),(E,"fetch_a1 == wrap_top ?","fetch_a1 > wrap_top ?"),(E,"seq <= taken ? seq_a1 : seq_a0;","seq <= seq_a0;"),(E,"ir <= fetch_d1; seq <= seq_a1; bub","ir <= fetch_d1; bub"),(E,"ir <= fetch_d1; seq <= seq_a1; end","ir <= fetch_d1; end"),
 (E,"out_v = (out_v & ~sm) | sv","out_v = out_v | sv"),(E,"isum > 7'd32 ?","isum > 7'd33 ?"),(E,"osum > 7'd32 ?","osum > 7'd40 ?"),(E,"(crc_out || a[8:5] == 4'd7)","(crc_out)"),
 (E,"isum >= {1'b0, ithr}","isum > {1'b0, ithr}"),(E,"ocnt_n >= othr && !tx_empty","ocnt >= othr && !tx_empty"),(E,"if (a[11:10] != 0)","if (a[11] != 0)"),(E,"div == 0 ? 16'd0 : div - 16'd1","div"),(E,"4'd0 - in_base","4'd0 + in_base"),(E,"isr_n = odat; icnt_n = n;","isr_n = odat; icnt_n = 0;"),
 (E,"else begin osr_n = x; ocnt_n = 0; end","else begin osr_n = x; end"),(E,"(a[10] && icnt < ithr)","(a[10] && icnt <= ithr)"),(E,"irqwait_n = 1; stall = 1;","irqwait_n = 1;"),

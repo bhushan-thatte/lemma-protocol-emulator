@@ -6,7 +6,7 @@ from sim import *
 BIN = R/"rtl_tb/obj/lockstep"
 def build(src=R/"src", out=R/"rtl_tb/obj", opt="-O2"):
     r = subprocess.run(["verilator", "--cc", "--exe", "--build", "-Wno-fatal", "-Wno-WIDTH", f"-I{src}", "--top-module", "tb_core", "-CFLAGS", opt, "-Mdir", str(out), "-o", "lockstep",
-        str(R/"rtl_tb/tb_core.v"), str(src/"lemma_core.v"), str(R/"rtl_tb/lockstep.cpp")], capture_output=True, text=True)
+        str(R/"rtl_tb/tb_core.v"), str(src/"lemma_core.v"), str(src/"lemma_arith.v"), str(R/"rtl_tb/lockstep.cpp")], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-2000:]
 def cfgwords(c):
     return [c.div, c.wrap_bot | c.wrap_top << 8 | c.start << 16,
