@@ -21,6 +21,7 @@
 
   "//": "Speed-oriented synthesis. Area-oriented mapping turns x-- into a 32-bit ripple that fails at the slow corner.",
   "//": "The pad library is visible to synthesis, so keep pads out of the logic.",
+  "GRT_ANTENNA_REPAIR_DIODE_ONLY": true,
   "SYNTH_STRATEGY": "DELAY 4",
   "EXTRA_EXCLUDED_CELLS": ["sg13cmos5l_IOPad*"],
 
