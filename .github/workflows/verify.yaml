@@ -9,7 +9,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - run: pip install pytest==8.4.2 rp2040-pio-emulator==0.88.0
+      - run: pip install "pytest>=9.0.2,<10" rp2040-pio-emulator==0.88.0
       - name: Lint
         run: verilator --lint-only -Wall --top-module tt_um_bhushan_thatte_lemma src/*.v
       - name: Golden model, firmware, and RTL lockstep
