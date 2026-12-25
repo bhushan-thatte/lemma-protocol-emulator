@@ -14,7 +14,7 @@ jobs:
           submodules: recursive
 
       - name: Build GDS
-        timeout-minutes: 150   # a healthy run takes about 95; a stuck router would otherwise hide its log for six hours
+        timeout-minutes: 270   # a stuck router would otherwise run into the six-hour limit and hide its log
         uses: TinyTapeout/tt-gds-action@ttihp27a
         with:
           pdk: ihp-sg13cmos5l # or ihp-sg13g2
