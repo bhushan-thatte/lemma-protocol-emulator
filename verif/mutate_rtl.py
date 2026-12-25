@@ -3,11 +3,11 @@ import pathlib, shutil, tempfile, sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import rtl, test_rtl
 S = rtl.R/"src"; E, C, F = "lemma_engine.v", "lemma_core.v", "lemma_fifo.v"
-M = [(E,"timer_re  = timer - y + 32'd1","timer_re  = timer - y"),(E,"& ~early & go","& ~early"),(E,"early = timer < y","early = timer <= y"),(E,"pc == wrap_top ?","pc > wrap_top ?"),
+M = [(E,"timer_re  = timer - y + 32'd1","timer_re  = timer - y"),(E,"& ~early & go","& ~early"),(E,"early = timer < y","early = timer <= y"),(E,"fetch_a0 == wrap_top ?","fetch_a0 > wrap_top ?"),(E,"fetch_a1 == wrap_top ?","fetch_a1 > wrap_top ?"),(E,"seq <= taken ? seq_a1 : seq_a0;","seq <= seq_a0;"),(E,"ir <= fetch_d1; seq <= seq_a1; bub","ir <= fetch_d1; bub"),(E,"ir <= fetch_d1; seq <= seq_a1; end","ir <= fetch_d1; end"),
 (E,"out_v = (out_v & ~sm) | sv","out_v = out_v | sv"),(E,"isum > 7'd32 ?","isum > 7'd33 ?"),(E,"osum > 7'd32 ?","osum > 7'd40 ?"),(E,"(crc_out || a[8:5] == 4'd7)","(crc_out)"),
 (E,"isum >= {1'b0, ithr}","isum > {1'b0, ithr}"),(E,"ocnt_n >= othr && !tx_empty","ocnt >= othr && !tx_empty"),(E,"if (a[11:10] != 0)","if (a[11] != 0)"),(E,"div == 0 ? 16'd0 : div - 16'd1","div"),(E,"4'd0 - in_base","4'd0 + in_base"),(E,"isr_n = odat; icnt_n = n;","isr_n = odat; icnt_n = 0;"),
 (E,"else begin osr_n = x; ocnt_n = 0; end","else begin osr_n = x; end"),(E,"(a[10] && icnt < ithr)","(a[10] && icnt <= ithr)"),(E,"irqwait_n = 1; stall = 1;","irqwait_n = 1;"),
-(E,"side_count != 0) & (~side_opt | sd[4])","side_count != 0)"),(E,"(a[7] ? x : y)","(a[8] ? x : y)"),(E,"bub <= comp;","bub <= 0;"),(E,"(bub | ~en) ? pc","(~en) ? pc"),(E,"(bub | ~en) ? pc","(bub) ? pc"),(E,"restart ? start : (bub","(bub"),(E,"else ir <= fetch_d1;","else ir <= ir;"),(E,"taken ? fetch_d1 : fetch_d0","fetch_d0"),
+(E,"side_count != 0) & (~side_opt | sd[4])","side_count != 0)"),(E,"(a[7] ? x : y)","(a[8] ? x : y)"),(E,"bub <= comp;","bub <= 0;"),(E,"(bub | ~en) ? pc","(~en) ? pc"),(E,"(bub | ~en) ? pc","(bub) ? pc"),(E,"restart ? start : (bub","(bub"),(E,"else begin ir <= fetch_d1;","else begin ir <= ir;"),(E,"taken ? fetch_d1 : fetch_d0","fetch_d0"),
 (E,"out_right ? osr[0] : osr[31];\n          4'd9","osr[0];\n          4'd9"),(C,"(irq & ~c_all) | s_all","(irq | s_all) & ~c_all"),(C,"sync1 <= sync0","sync1 <= pads_in"),(C,"pin_oe & ~(od_mask & pin_out[7:0])","pin_oe & ~od_mask"),
 (C,"for (i = 0; i < N; i = i + 1) begin\n      o_n","for (i = N-1; i >= 0; i = i - 1) begin\n      o_n"),(F,"push & ~full","push"),(F,"pop & ~empty","pop"),(F,"else if (flush) begin rp <= 0; wp <= 0;","else if (flush) begin")]
 # Left out on purpose: dropping !stall from the WAIT IRQ clear is equivalent (it clears a flag that is already 0).
@@ -18,7 +18,11 @@ for f, a, b in M:
     d = pathlib.Path(tempfile.mkdtemp()); shutil.copytree(S, d/"src"); (d/"src"/f).write_text(t.replace(a, b, 1))
     rtl.build(d/"src", d/"obj", "-O1"); rtl.BIN = d/"obj/lockstep"
     test_rtl.replay = lambda b=d/"obj/lockstep": rtl.replay(b)
-    rc, out = test_rtl.fuzz(1, 300, 300); shutil.rmtree(d)
+    rc, out = test_rtl.fuzz(1, 300, 300)
+    if rc == 0:
+        try: test_rtl.test_start_without_restart()
+        except AssertionError as e: rc, out = 1, str(e)
+    shutil.rmtree(d)
     bad += rc == 0
     print("caught  " if rc else "SURVIVED", a[:60].replace("\n", " "), "|", out[:70] if rc else "", flush=True)
 print(f"killed {len(M)-bad}/{len(M)}")

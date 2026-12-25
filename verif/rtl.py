@@ -14,6 +14,7 @@ def cfgwords(c):
         c.jmp_pin | (c.pull_thr & 31) << 4 | (c.push_thr & 31) << 9 | c.out_right << 16 | c.in_right << 17 | c.autopull << 18 | c.autopush << 19 | c.crc_out << 20 | c.crc_in << 21, c.crc_poly]
 class Rec(Chip):
     log = bytearray()
+    cold = False                        # True: enable straight after reset, with no restart command
     def __init__(s, cfgs): super().__init__(cfgs); s.pend = None; s.began = False; s.act = [0]*6
     def w(s, *v): Rec.log += struct.pack(f"<{len(v)}I", *v)
     def snap(s):
@@ -54,7 +55,7 @@ class Rec(Chip):
                 for a, v in enumerate(cfgwords(e.cfg)): s.w(2, 1 << i, a, v)
                 for v in e.tx: s.w(4, 1 << i, v)
             s.w(3, s.pin_out & 0x7FFF | s.pin_oe << 16 | s.od_mask << 24)
-            en = sum(e.en << i for i, e in enumerate(s.eng)); s.w(5, en | 0x300); s.began = True
+            en = sum(e.en << i for i, e in enumerate(s.eng)); s.w(5, en | (0 if s.cold else 0x300)); s.began = True
         s.settle()
         s.pend = [pads & 0x1FFF, s.hset, s.hclr]
         super().clock(pads)
