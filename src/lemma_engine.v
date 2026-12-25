@@ -58,6 +58,7 @@ module lemma_engine (
   reg [5:0]  pc;                     // address of ir
   reg [19:0] ir;
   reg        bub;                    // ir is not valid yet: spend a tick fetching pc
+  reg [5:0]  seq;                    // address after pc, kept ready so a fetch starts from a flop
   reg [31:0] x, y, isr, osr, crc, timer;
   reg [5:0]  icnt, ocnt;             // 0..32
   reg [4:0]  delay;
@@ -66,7 +67,10 @@ module lemma_engine (
   wire tick = en & (divc == 16'd0);
 
   wire go = (delay == 5'd0) & ~bub;  // this tick executes ir
-  wire [5:0] seq = pc == wrap_top ? wrap_bot : pc + 6'd1;
+  // Successors of both addresses being fetched. Wrap settings are therefore read one step ahead:
+  // change them only while the engine is stopped.
+  wire [5:0] seq_a0 = fetch_a0 == wrap_top ? wrap_bot : fetch_a0 + 6'd1;
+  wire [5:0] seq_a1 = fetch_a1 == wrap_top ? wrap_bot : fetch_a1 + 6'd1;
   assign fetch_a0 = seq;
   assign fetch_a1 = restart ? start : (bub | ~en) ? pc : ir[5:0];
 
@@ -269,10 +273,10 @@ module lemma_engine (
 
   always @(posedge clk or negedge rst_n)
     if (!rst_n) begin
-      pc <= 0; ir <= 0; bub <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
+      pc <= 0; seq <= 0; ir <= 0; bub <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
       icnt <= 0; ocnt <= 6'd32; delay <= 0; irqwait <= 0; divc <= 0; stalled <= 0;
     end else if (restart) begin
-      pc <= start; ir <= fetch_d1; bub <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
+      pc <= start; seq <= seq_a1; ir <= fetch_d1; bub <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
       icnt <= 0; ocnt <= 6'd32; delay <= 0; irqwait <= 0; divc <= 0; stalled <= 0;
     end else if (en) begin
       divc <= tick ? (div == 0 ? 16'd0 : div - 16'd1) : divc - 16'd1;
@@ -280,14 +284,15 @@ module lemma_engine (
         x <= x_n; y <= y_n; isr <= isr_n; osr <= osr_n; crc <= crc_n; timer <= timer_n;
         icnt <= icnt_n; ocnt <= ocnt_n; irqwait <= irqwait_n;
         if (delay != 0) delay <= delay - 5'd1;
-        else if (bub) begin ir <= fetch_d1; bub <= 0; end
+        else if (bub) begin ir <= fetch_d1; seq <= seq_a1; bub <= 0; end
         else begin
           stalled <= stall;
           if (!stall) begin
             pc <= pc_n; delay <= dly; bub <= comp;
             ir <= comp ? 20'd0 : taken ? fetch_d1 : fetch_d0;
+            seq <= taken ? seq_a1 : seq_a0;          // recomputed in the fetch tick after a computed jump
           end
         end
       end
-    end else ir <= fetch_d1;           // stopped: follow memory, so a start never runs a stale word
+    end else begin ir <= fetch_d1; seq <= seq_a1; end   // stopped: follow memory, so a start never runs a stale word
 endmodule

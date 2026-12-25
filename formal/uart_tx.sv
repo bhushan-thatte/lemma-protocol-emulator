@@ -62,7 +62,7 @@ module proof (
   always @* c_frame: cover (frames == 1 && c0 == 8'hA5 && start && q[0] == 8'h3C);   // one frame done, the next begins
 `endif
   // ================= 2. HINTS (generated relation in rel.vh) =================
-  wire [5:0] e_pc; wire [4:0] e_delay; wire [31:0] e_x, e_osr; wire [5:0] e_ocnt; wire [15:0] e_divc; wire [19:0] e_ir;
+  wire [5:0] e_pc, e_seq, e_wt, e_wb; wire [4:0] e_delay; wire [31:0] e_x, e_osr; wire [5:0] e_ocnt; wire [15:0] e_divc; wire [19:0] e_ir;
   wire e_bub, e_en; wire [1:0] f_rp, f_wp; wire [31:0] m0, m1, m2, m3; wire [15:0] e_div;
   always @* assume (e_div == div);                  // the engine's divider register holds that constant
   wire [6:0] mon = active ? ct : 7'd80;             // 80 = line idle
@@ -75,6 +75,7 @@ module proof (
   always @* begin
     h_rel:  assert (rel);
     h_t:    assert (t < 7'd80);
+    h_seq:  assert (e_seq == (e_pc == e_wt ? e_wb : e_pc + 6'd1));
     h_en:   assert (e_en && !e_bub);
     h_div:  assert (e_divc < D);
     h_sub:  assert (!busy || start || sub == D - 16'd1 - e_divc);

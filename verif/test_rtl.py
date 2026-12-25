@@ -57,6 +57,16 @@ def fuzz(seed, runs, clocks, cov=None):
             if rnd.random() < .1: c.poke(rnd.randrange(64), randword(rnd))
         c.settle()
     return replay()
+def test_start_without_restart():
+    rnd = random.Random(5); Rec.log = bytearray()
+    for _ in range(60):
+        cfg = [randcfg(rnd), randcfg(rnd)]
+        for c in cfg: c.start = 0; c.wrap_top = rnd.choice([0, 1, 5])
+        c = Rec(cfg); c.cold = True; c.imem = [randword(rnd) for _ in range(64)]
+        for e in c.eng: e.en = True
+        for _ in range(60): c.clock(rnd.getrandbits(13))
+        c.settle()
+    rc, out = replay(); assert rc == 0, out
 def test_random_lockstep():
     rc, out = fuzz(1, 300, 300); print(out); assert rc == 0, out
 if __name__ == "__main__":                                   # long run: python3 tests/test_rtl.py SEEDS
