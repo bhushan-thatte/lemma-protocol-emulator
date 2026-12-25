@@ -17,12 +17,20 @@
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
-  "CLOCK_PERIOD": 16,
+  "CLOCK_PERIOD": 16.6,
 
   "//": "The default DELAY 4 strategy adds fan-out buffers before placement (about 40% of the area here).",
   "//": "AREA 0 leaves buffering to the placer. The pad library is visible to synthesis, so keep pads out of the logic.",
   "SYNTH_STRATEGY": "AREA 0",
   "EXTRA_EXCLUDED_CELLS": ["sg13cmos5l_IOPad*"],
+
+  "//": "The first layout looked fine after clock-tree synthesis but lost 5.7 ns at the slow corner once really wired.",
+  "//": "So place for timing, repair with a wide setup margin, and repair again after global routing.",
+  "PL_TIMING_DRIVEN": 1,
+  "PL_RESIZER_SETUP_SLACK_MARGIN": 1.5,
+  "RUN_POST_GRT_DESIGN_REPAIR": 1,
+  "RUN_POST_GRT_RESIZER_TIMING": 1,
+  "GRT_RESIZER_SETUP_SLACK_MARGIN": 0.8,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,

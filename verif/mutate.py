@@ -5,7 +5,7 @@ M = [("e.x != 0, e.y == 0","e.x != 1, e.y == 0"),("e.timer - e.y + 1","e.timer -
 ("min(32, e.icnt + n)","e.icnt + n + 1"),("e.pc == c.wrap_top","e.pc > c.wrap_top"),("(s.irq & ~s.irqc & ~s.hclr) | s.irqs","(s.irq | s.irqs) & ~s.irqc & ~s.hclr"),
 ("if k == 2 and pol and not stall","if k == 2 and pol and stall"),("else: e.osr = e.x;","else: e.osr = e.y;"),
 ("elif irq >> i & 1: stall = True","elif irq >> i & 1: stall = False"),("if full and len(e.rx) >= FIFO_DEPTH","if full and len(e.rx) > FIFO_DEPTH"),
-("e.ocnt < c.pull_thr, nb","e.ocnt < 32, nb"),("e.icnt + n >= c.push_thr","e.icnt + n > c.push_thr"),("if iff and e.ocnt < c.pull_thr","if iff and e.ocnt <= c.pull_thr"),
+("e.bub = comp","e.bub = False"),("e.ocnt < c.pull_thr, nb","e.ocnt < 32, nb"),("e.icnt + n >= c.push_thr","e.icnt + n > c.push_thr"),("if iff and e.ocnt < c.pull_thr","if iff and e.ocnt <= c.pull_thr"),
 ("if iff and e.icnt < c.push_thr","if iff and e.icnt <= c.push_thr"),("stall = e.timer < e.y","stall = e.timer <= e.y"),("(not c.side_opt or sd >> 4)","(c.side_opt or sd >> 4)"),
 ("(e.crc ^ b) & 1","e.crc & 1"),("if n == 1 and c.crc_in: ","if c.crc_in: "),("e.divc = max(e.cfg.div, 1) - 1","e.divc = e.cfg.div"),
 ("s.pin_oe & ~(s.od_mask & s.pin_out)","s.pin_oe"),("s.sync = [pads & 0x1FFF, s.sync[0]]","s.sync = [pads & 0x1FFF, pads]"),
