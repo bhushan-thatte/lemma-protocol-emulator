@@ -20,7 +20,7 @@ class Rec(Chip):
     def snap(s):
         o = []
         for e in s.eng:
-            o += [e.pc, e.x, e.y, e.isr, e.osr, e.icnt, e.ocnt, e.crc, e.timer, e.delay, (s.imem[e.pc] if e.ir is None else e.ir) << 12 | e.bub << 2 | e.stalled << 1 | e.irqwait, len(e.tx), len(e.rx), e.rx[0] if e.rx else 0]
+            o += [e.pc, e.x, e.y, e.isr, e.osr, e.icnt, e.ocnt, e.crc, e.timer, e.delay, (0 if e.wake == 2 else s.imem[e.pc] if e.ir is None else e.ir) << 12 | e.bub << 2 | e.stalled << 1 | e.irqwait, len(e.tx), len(e.rx), e.rx[0] if e.rx else 0]
         return o + [s.irq << 16 | s.pad_out(), s.pad_oe()]
     def push(s, e, v):
         ok = super().push(e, v)
@@ -40,10 +40,7 @@ class Rec(Chip):
         """Host rewrites one instruction while engines run."""
         s.imem[a] = v; s.act[5] = 1 << 31 | a << 24 | v
     def ctrl(s, en, restart=0, flush=0):
-        for i, e in enumerate(s.eng):
-            if restart >> i & 1: e.restart(); e.ir = s.imem[e.pc]
-            if flush >> i & 1: e.tx.clear(); e.rx.clear()
-            e.en = bool(en >> i & 1)
+        super().ctrl(en, restart, flush)
         s.act[3] = 1; s.act[4] = en | restart << 8 | flush << 16
     def settle(s):
         if s.pend: s.w(6, *s.pend, *s.act, *s.snap()); s.pend = None; s.act = [0]*6

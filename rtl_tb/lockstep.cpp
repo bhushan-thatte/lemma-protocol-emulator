@@ -16,7 +16,7 @@ int main() {
     case 2: rd(3); d.cfg_we = w[0]; d.cfg_addr = w[1]; d.cfg_data = w[2]; clk(); idle(); break;
     case 3: rd(1); d.pin_we = 1; d.cfg_data = w[0]; clk(); idle(); break;
     case 4: rd(2); d.tx_push = w[0]; d.tx_data = w[1]; clk(); idle(); break;
-    case 5: rd(1); d.ctrl_we = 1; d.cfg_data = w[0]; clk(); idle(); break;
+    case 5: rd(1); d.ctrl_we = 1; d.cfg_data = w[0]; clk(); idle(); clk(); clk(); break;   // the model's log begins at the first tick
     case 6: {
       rd(39); idle();
       d.pads_in = w[0]; d.hset = w[1]; d.hclr = w[2]; d.tx_push = w[3]; d.tx_data = w[4]; d.rx_pop = w[5];

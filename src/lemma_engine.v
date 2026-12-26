@@ -58,13 +58,16 @@ module lemma_engine (
   reg [5:0]  pc;                     // address of ir
   reg [19:0] ir;
   reg        bub;                    // ir is not valid yet: spend a tick fetching pc
-  reg [5:0]  seq;                    // address after pc, kept ready so a fetch starts from a flop
+  // Both addresses the next fetch may use, each kept ready in its own register so that a fetch starts from a flop.
+  reg [5:0]  seq;                    // the address after pc
+  reg [5:0]  tgt;                    // the jump target in ir, or pc while bub or stopped
+  reg [1:0]  wake;                   // after a start: 2 = fetch ir from tgt, 1 = set tgt from ir, 0 = running
   reg [31:0] x, y, isr, osr, crc, timer;
   reg [5:0]  icnt, ocnt;             // 0..32
   reg [4:0]  delay;
   reg        irqwait;
   reg [15:0] divc;
-  reg        dz;                     // divc == 0, kept ready because every path starts from the tick
+  reg        dz;                     // running and divc == 0, kept ready because every path starts from the tick
   wire tick = en & dz;
 
   wire go = (delay == 5'd0) & ~bub;  // this tick executes ir
@@ -73,7 +76,7 @@ module lemma_engine (
   wire [5:0] seq_a0 = fetch_a0 == wrap_top ? wrap_bot : fetch_a0 + 6'd1;
   wire [5:0] seq_a1 = fetch_a1 == wrap_top ? wrap_bot : fetch_a1 + 6'd1;
   assign fetch_a0 = seq;
-  assign fetch_a1 = restart ? start : (bub | ~en) ? pc : ir[5:0];
+  assign fetch_a1 = tgt;
 
   // ---- helpers
   function [31:0] ror32(input [31:0] v, input [4:0] n);
@@ -279,27 +282,34 @@ module lemma_engine (
 
   always @(posedge clk or negedge rst_n)
     if (!rst_n) begin
-      pc <= 0; seq <= 0; ir <= 0; bub <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
-      icnt <= 0; ocnt <= 6'd32; delay <= 0; irqwait <= 0; divc <= 0; dz <= 1; stalled <= 0;
+      pc <= 0; seq <= 0; tgt <= 0; wake <= 2'd2; ir <= 0; bub <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
+      icnt <= 0; ocnt <= 6'd32; delay <= 0; irqwait <= 0; divc <= 0; dz <= 0; stalled <= 0;
     end else if (restart) begin
-      pc <= start; seq <= seq_a1; ir <= fetch_d1; bub <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
-      icnt <= 0; ocnt <= 6'd32; delay <= 0; irqwait <= 0; divc <= 0; dz <= 1; stalled <= 0;
-    end else if (en) begin
+      pc <= start; tgt <= start; wake <= 2'd2; bub <= 0; x <= 0; y <= 0; isr <= 0; osr <= 0; crc <= 0; timer <= 0;
+      icnt <= 0; ocnt <= 6'd32; delay <= 0; irqwait <= 0; divc <= 0; dz <= 0; stalled <= 0;
+    end else if (!en) begin                        // stopped: a start fetches again, so it never runs a stale word
+      tgt <= pc; wake <= 2'd2; dz <= 0;
+    end else if (wake != 2'd0) begin
+      if (wake[1]) begin ir <= fetch_d1; seq <= seq_a1; end
+      else begin tgt <= bub ? pc : ir[5:0]; dz <= divc == 16'd0; end
+      wake <= {1'b0, wake[1]};
+    end else begin
       divc <= tick ? (div == 0 ? 16'd0 : div - 16'd1) : divc - 16'd1;
       dz <= tick ? div[15:1] == 15'd0 : divc == 16'd1;
       if (tick) begin
         x <= x_n; y <= y_n; isr <= isr_n; osr <= osr_n; crc <= crc_n; timer <= timer_n;
         icnt <= icnt_n; ocnt <= ocnt_n; irqwait <= irqwait_n;
         if (delay != 0) delay <= delay - 5'd1;
-        else if (bub) begin ir <= fetch_d1; seq <= seq_a1; bub <= 0; end
+        else if (bub) begin ir <= fetch_d1; tgt <= fetch_d1[5:0]; seq <= seq_a1; bub <= 0; end
         else begin
           stalled <= stall;
           if (!stall) begin
             pc <= pc_n; delay <= dly; bub <= comp;
             ir <= comp ? 20'd0 : taken ? fetch_d1 : fetch_d0;
+            tgt <= comp ? pc_n : taken ? fetch_d1[5:0] : fetch_d0[5:0];
             seq <= taken ? seq_a1 : seq_a0;          // recomputed in the fetch tick after a computed jump
           end
         end
       end
-    end else begin ir <= fetch_d1; seq <= seq_a1; end   // stopped: follow memory, so a start never runs a stale word
+    end
 endmodule

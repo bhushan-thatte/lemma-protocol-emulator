@@ -18,7 +18,7 @@ module tb_core (
     assign st[g*14+4] = dut.eng[g].e.osr;            assign st[g*14+5] = {26'd0, dut.eng[g].e.icnt};
     assign st[g*14+6] = {26'd0, dut.eng[g].e.ocnt};  assign st[g*14+7] = dut.eng[g].e.crc;
     assign st[g*14+8] = dut.eng[g].e.timer;          assign st[g*14+9] = {27'd0, dut.eng[g].e.delay};
-    assign st[g*14+10] = {dut.eng[g].e.ir, 9'd0, dut.eng[g].e.bub, stalled[g], dut.eng[g].e.irqwait};
+    assign st[g*14+10] = {dut.eng[g].e.wake == 2 ? 20'd0 : dut.eng[g].e.ir, 9'd0, dut.eng[g].e.bub, stalled[g], dut.eng[g].e.irqwait};
     assign st[g*14+11] = {29'd0, txc[g*3+:3]};       assign st[g*14+12] = {29'd0, rxc[g*3+:3]};
     assign st[g*14+13] = rxc[g*3+:3] == 0 ? 32'd0 : rxh[g*32+:32];
   end endgenerate

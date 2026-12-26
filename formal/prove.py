@@ -42,12 +42,12 @@ init = {E+f: (getattr(cfg, f), n) for f, n in dict(wrap_bot=6, wrap_top=6, start
     side_count=3, side_opt=1, side_dir=1, in_base=4, jmp_pin=4, out_right=1, in_right=1, autopull=1, autopush=1, crc_out=1, crc_in=1).items()}
 init |= {E+"pull_thr": (cfg.pull_thr & 31, 5), E+"push_thr": (cfg.push_thr & 31, 5), E+"poly": (cfg.crc_poly, 32), E+"pc": (cfg.start, 6), E+"seq": (cfg.wrap_bot if cfg.start == cfg.wrap_top else (cfg.start + 1) % 64, 6), E+"ir": (words[cfg.start], 20),
     "core.pin_out": (chip.get("pin_out", 0), 15), "core.pin_oe": (chip.get("pin_oe", 0), 8), "core.od_mask": (chip.get("od_mask", 0), 8), "core.en": (1, 1), "core.irq": (0, 8)}
-init[E+"dz"] = (1, 1)
+init[E+"dz"] = (1, 1); init[E+"wake"] = (0, 2); init[E+"tgt"] = (words[cfg.start] & 63, 6)
 init |= {E+f: (0, n) for f, n in dict(bub=1, x=32, y=32, isr=32, osr=32, crc=32, timer=32, icnt=6, delay=5, irqwait=1, divc=16, stalled=1).items()} | {E+"ocnt": (32, 6)}
 for f in ("tx", "rx"): init |= {f"core.eng[0].{f}.{r}": (0, n) for r, n in dict(rp=2, wp=2, count=3).items()}
 init |= {"core.sync0": (idle, 13), "core.sync1": (idle, 13)}      # the host loads for thousands of clocks, so the idle level has settled
 for i in range(64): init[f"core.imem[{i}]"] = (words[i] if i < len(words) else 0, 20)
-conn = dict(e_pc="pc", e_seq="seq", e_wt="wrap_top", e_wb="wrap_bot", e_delay="delay", e_x="x", e_osr="osr", e_ocnt="ocnt", e_divc="divc", e_ir="ir", e_bub="bub", e_div="div", e_icnt="icnt", e_isr="isr", e_y="y", e_dz="dz")
+conn = dict(e_pc="pc", e_seq="seq", e_wt="wrap_top", e_wb="wrap_bot", e_delay="delay", e_x="x", e_osr="osr", e_ocnt="ocnt", e_divc="divc", e_ir="ir", e_bub="bub", e_div="div", e_icnt="icnt", e_isr="isr", e_y="y", e_dz="dz", e_tgt="tgt", e_wake="wake")
 ys = [f"read_verilog -sv -formal -I{W} -I{R}/formal {R}/formal/{name}.sv", f"read_verilog {R}/src/lemma_core.v {R}/src/lemma_engine.v {R}/src/lemma_fifo.v {R}/src/lemma_arith.v", "setattr -mod -unset keep_hierarchy *",
       "hierarchy -check -top proof", "proc -norom", "flatten", "select -assert-count 1 w:core.imem[63]"]
 ys += [f"connect -set {a} \\{E}{b}" for a, b in conn.items()] + ["connect -set e_en \\core.en", "connect -set e_sync0 \\core.sync0", "connect -set e_sync1 \\core.sync1", "connect -set e_out \\core.pin_out", "connect -set e_oe \\core.pin_oe",

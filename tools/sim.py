@@ -44,6 +44,7 @@ class Engine:
         s.crc, s.timer, s.delay, s.divc = 0, 0, 0, 0
         s.irqwait = False
         s.ir, s.bub = None, False       # prefetched instruction; None = fetch at start
+        s.wake = 0                      # clocks left before the first tick after a start
         s.stalled = False
     def state(s):
         return (s.pc, s.x, s.y, s.isr, s.osr, s.icnt, s.ocnt, s.crc, s.timer, s.delay, s.irqwait,
@@ -74,6 +75,13 @@ class Chip:
         if not f or not s.eng[e].rxpre: return None
         s.eng[e].rxpre = 0              # one host pop per clock
         return f.pop(0)
+    def ctrl(s, en, restart=0, flush=0):
+        """Host control word, one bit per engine. A test that sets Engine.en itself skips the two start-up clocks."""
+        for i, e in enumerate(s.eng):
+            if restart >> i & 1:
+                e.restart(); e.wake = 2
+            if flush >> i & 1: e.tx.clear(); e.rx.clear()
+            e.en = bool(en >> i & 1)
     # ---- one system clock; pads = 13-bit level at input pads
     def clock(s, pads):
         inp = s.sync[1]
@@ -82,8 +90,10 @@ class Chip:
         for e in s.eng:
             e.txpre, e.rxpre = len(e.tx), len(e.rx)
             if not e.en:
-                e.ir = s.imem[e.pc]            # stopped: follow memory
-                continue
+                e.wake = 2; continue           # stopped: the next start fetches again
+            if e.wake:                         # a start spends one clock on the fetch, one on its jump target
+                if e.wake == 2: e.ir = s.imem[e.pc]
+                e.wake -= 1; continue
             if e.divc == 0:
                 s.tick(e, inp, irq0); e.divc = max(e.cfg.div, 1) - 1
             else: e.divc -= 1
