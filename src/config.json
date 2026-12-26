@@ -17,7 +17,7 @@
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
-  "CLOCK_PERIOD": 16.6,
+  "CLOCK_PERIOD": 20,
 
   "//": "Map for area. Speed-oriented mapping makes a third more cells and much more wire, and ends up slower.",
   "//": "The wide arithmetic that area mapping would ruin is built by hand in lemma_arith.v.",
