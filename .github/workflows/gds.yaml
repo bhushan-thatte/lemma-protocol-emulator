@@ -25,7 +25,7 @@ jobs:
           for d in runs/wokwi/*-openroad-stapostpnr; do
             [ -d "$d" ] || continue
             for c in "$d"/nom_slow* "$d"/nom_typ*; do echo "=== $c"; cat "$c"/ws.max.rpt "$c"/ws.min.rpt 2>/dev/null; done
-            echo "=== every failing path end"; awk '/^Startpoint/{a=$2} /^Endpoint/{b=$2} /slack \(VIOLATED\)/{print $1, a, "->", b}' "$(ls -d "$d"/nom_slow*)"/max.rpt | head -400
+            echo "=== worst path ends"; awk '/^Startpoint/{a=$2} /^Endpoint/{b=$2} /slack \((VIOLATED|MET)\)/{print $1, a, "->", b}' "$(ls -d "$d"/nom_slow*)"/max.rpt | head -200
             head -c 60000 "$(ls -d "$d"/nom_slow*)"/max.rpt
           done
 

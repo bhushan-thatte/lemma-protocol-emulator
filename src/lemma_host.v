@@ -21,7 +21,8 @@ module lemma_host #(parameter N = 2) (
     output reg  [N-1:0] cfg_we,
     output reg  [2:0]   widx,
     output reg  [31:0]  word,
-    output wire         pin_we, ctrl_we,
+    output wire         pin_we,
+    output reg          ctrl_we,
     output wire [7:0]   irq_set, irq_clr,
     output reg  [N-1:0] tx_push, rx_pop,
     input  wire [N*32-1:0] rx_head,
@@ -87,7 +88,9 @@ module lemma_host #(parameter N = 2) (
   // ---- write strobes, one clock after the last bit
   assign imem_we = wr & cmd[7:4] == 4'h1;
   assign pin_we  = wr & cmd[7:4] == 4'h3;
-  assign ctrl_we = wr & cmd[7:4] == 4'h4;
+  // Control comes one clock later still, from a register: a restart selects the next fetch address, and decoding the
+  // command in the same clock as the instruction read was the slowest path on the chip. `word` holds for 4 clocks.
+  always @(posedge clk or negedge rst_n) if (!rst_n) ctrl_we <= 0; else ctrl_we <= wr & cmd[7:4] == 4'h4;
   assign irq_set = wr & cmd[7:4] == 4'h5 ? word[7:0]  : 8'd0;
   assign irq_clr = wr & cmd[7:4] == 4'h5 ? word[15:8] : 8'd0;
   // An RX word is popped one bit before its end, so the next one is ready at the word boundary.
