@@ -22,7 +22,7 @@ for f, a, b in M:
     test_rtl.replay = lambda b=d/"obj/lockstep": rtl.replay(b)
     rc, out = test_rtl.fuzz(1, 300, 300)
     if rc == 0:
-        try: test_rtl.test_start_without_restart()
+        try: test_rtl.test_start_without_restart(); test_rtl.test_stop_and_resume()
         except AssertionError as e: rc, out = 1, str(e)
     shutil.rmtree(d)
     bad += rc == 0

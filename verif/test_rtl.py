@@ -68,6 +68,22 @@ def test_start_without_restart():
         for _ in range(60): c.clock(rnd.getrandbits(13))
         c.settle()
     rc, out = replay(); assert rc == 0, out
+def test_stop_and_resume():
+    """Stop engines at any moment, also between a computed jump and its fetch, and resume without a restart."""
+    rnd = random.Random(9); Rec.log = bytearray(); mid = 0
+    for _ in range(40):
+        cfg = [randcfg(rnd), randcfg(rnd)]
+        for c in cfg: c.div = rnd.choice([1, 2, 3])
+        c = Rec(cfg); jump = lambda: MOV << 17 | rnd.choice([0, 1]) << 12 | 9 << 8 | rnd.choice([1, 2, 6, 7])       # mov pc x/y/timer/crc
+        c.imem = [jump() if rnd.random() < .5 else randword(rnd) for _ in range(64)]
+        for e in c.eng: e.en = True
+        for t in range(300):
+            c.clock(rnd.getrandbits(13))
+            if rnd.random() < .15:
+                mid += sum(e.bub and e.wake == 0 for e in c.eng); c.ctrl(rnd.choice([3, 3, 3, 0, 1, 2]))
+        c.settle()
+    assert mid > 100
+    rc, out = replay(); assert rc == 0, out
 def test_random_lockstep():
     rc, out = fuzz(1, 300, 300); print(out); assert rc == 0, out
 if __name__ == "__main__":                                   # long run: python3 tests/test_rtl.py SEEDS
