@@ -1,42 +1,220 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
+![](../../workflows/gds/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/verify/badge.svg) ![](../../workflows/docs/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+# Lemma: a protocol emulator whose programs come with proofs
 
-- [Read the documentation for project](docs/info.md)
+Lemma is a small programmable chip that speaks wire protocols. UART, SPI and I2C are not circuits in it. They are short
+programs, loaded after the chip is made. What is new is the second half: **a program can be proved correct against the
+protocol's rules, on the chip's real RTL, for all data and all clock dividers.** A lemma is a small proved fact that
+bigger things are built on, and that is the idea here.
 
-## What is Tiny Tapeout?
+| | |
+|---|---|
+| Process, size | IHP 130 nm CMOS5L, 8x4 Tiny Tapeout tiles, 25,362 cells |
+| Engines | 2, independent, sharing a 64-word program memory |
+| Clock | 60 MHz; the layout reaches 66.0 MHz at 1.08 V, 125 °C and 100.2 MHz at 1.2 V, 25 °C |
+| Proved programs | UART transmit, SPI master (mode 0), I2C master |
+| Tested programs | 11, from 3 to 28 instructions each |
+| Tiny Tapeout flow | layout, precheck and gate-level tests all pass |
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+- [Datasheet](docs/info.md): pins, instruction set, registers, host commands
+- [`prog/`](prog): the protocol programs · [`formal/`](formal): the proofs · [`verif/`](verif), [`test/`](test): the tests
 
-To learn more and get started, visit https://tinytapeout.com.
+## The problem
 
-## Set up your Verilog project
+A test can show that a protocol program works for the bytes, baud rate and host timing that somebody tried. Bugs live in
+the cases nobody tried: a word that arrives one clock before a stop bit ends, or a slow device that holds the I2C clock
+low at just the wrong moment. For a chip whose whole purpose is to run programs written later, "the hardware is correct"
+is only half an answer. The question that matters is whether *this program on this hardware* obeys the protocol.
 
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
+## The chip
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
+```mermaid
+flowchart LR
+  H[Host, SPI] --> C[Command port]
+  C --> M[Program memory<br/>64 x 20 bits]
+  C <--> F0[FIFOs, 4 x 32 each way]
+  C <--> F1[FIFOs, 4 x 32 each way]
+  M --> E0[Engine 0]
+  M --> E1[Engine 1]
+  F0 <--> E0
+  F1 <--> E1
+  E0 <--> P[15 pins out, 13 pins in]
+  E1 <--> P
+  E0 <-. 8 shared flags .-> E1
+```
 
-## Enable GitHub actions to build the results page
+The engine will look familiar if you know the RP2040's PIO, which it is openly modelled on: eight instructions, two
+scratch registers, two shift registers, and an optional delay and pin change attached to any instruction. An
+instruction takes one tick unless it waits for something, and a tick is 1 to 65,535 clocks. These parts go beyond PIO:
 
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
+| Addition | Why it is there |
+|---|---|
+| A 32-bit timer, with `wait timer reload` | Waits until a deadline, then sets the next one from the deadline and not from "now", so a late instruction does not shift later bits |
+| A CRC register with a free polynomial, fed as bits pass | Ethernet's and USB's checksums cost no instructions in the bit loop |
+| `jmp osrb` and `jmp txne` | Branch on the next bit to send, or on "is there anything to send". USB bit stuffing and PS/2 need them |
+| Computed jumps, `mov pc` and `out pc` | The data can choose the code path |
+| An open-drain mask per pin | I2C, 1-Wire and PS/2 programs write plain 0 and 1 |
+| Programs can be replaced on one engine while the other runs | One chip can change protocol without dropping the link it is serving |
 
-## Resources
+MarcosAsh's [protocol-emulator](https://github.com/MarcosAsh/protocol-emulator), another entry in this competition, also
+uses deadline-style waits.
 
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
+A complete UART transmitter:
 
-## What next?
+```
+.side_set 1 opt
+  pull side 1 [7]       ; stop bit, or idle while the FIFO is empty
+  set x 7 side 0 [7]    ; start bit
+bit:
+  out pins 1
+  jmp x-- bit [6]
+```
 
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+## Protocols
+
+| Program | Instructions | How it was checked |
+|---|---|---|
+| UART transmit | 4 | **proof**, tests |
+| SPI master, mode 0, full duplex | 3 | **proof**, tests |
+| I2C master: repeated START, ACK, clock stretching | 20 | **proof**, tests |
+| UART receive | 11 | tests |
+| UART receive, finds the baud rate itself | 28 | tests |
+| USB low-speed transmit: NRZI, bit stuffing, CRC16 | 20 | tests |
+| 10BASE-T Ethernet transmit: Manchester, CRC32 | 23 | tests |
+| WS2812 LEDs | 4 | tests, **added after the RTL** |
+| SWD (ARM debug) host, read and write | 7 | tests, **added after the RTL** |
+| 1-Wire master | 19 | tests, **added after the RTL** |
+| PS/2 host, both directions | 24 | tests, **added after the RTL** |
+
+### Protocols the chip was not built around
+
+The last four programs were written against RTL that was already committed (`3c551e4`), and they needed no hardware change:
+commit `63620c9`, which adds them, touches only programs and tests. (The RTL changed once more
+later, to reach 60 MHz, and the same programs still pass.) They stress different things. WS2812 carries data in
+pulse widths with no clock. SWD turns its data line around in the middle of a transfer. PS/2 follows a clock made by the
+other side. 1-Wire mixes 480 µs and 6 µs pulses on one wire. PS/2 and SWD were on my list of possible protocols from the
+start, so the honest claim is "added without touching the hardware", not "never thought of".
+
+## Proving a program
+
+Three things meet in one formal model: the specification, the compiled program, and the unmodified RTL.
+
+1. **The specification sees only the wires.** This is part of the I2C one ([`formal/i2c_master.sv`](formal/i2c_master.sv)):
+
+   ```verilog
+   s_bit:    assert (!bitend || (expect && pmsda == q[0][4'd8 - nb]));   // the right bit, MSB first, for the whole high time
+   s_low:    assert (!rel || clu >= 10);           // SCL low time
+   s_high:   assert (!fall || hlu >= 7);           // SCL high time, counted on the wire, so stretching never shortens it
+   s_prompt: assert (wu < 33);                     // never hangs: 33 ticks without progress only if a device holds SCL
+   ```
+
+2. **Everything else is free.** The solver chooses the data, when the host writes, the clock divider (all 16 bits of it),
+   and, for I2C, what every other device on the bus does, within the I2C rules.
+3. **Induction makes it unbounded.** The proof covers runs of any length, not the first few hundred clocks.
+
+Induction needs extra facts that tie the engine's registers to the protocol's progress. Those hints are proved along
+with everything else, so **a wrong hint can make a proof fail, but it cannot make a false one pass**.
+
+### Two techniques that made it practical
+
+**One small proof per fact.** The SPI proof first ran out of time as one problem. [`formal/split.py`](formal/split.py) turns
+it into one problem per assertion: *if every assertion held on the previous clock, and the earlier ones in the list hold
+now, then this one holds now.* Together with the starting state this is the same theorem, by induction over (clock, position
+in the list). What had timed out after five minutes took under two. The I2C proof is 88 such problems and takes 5 to 10
+minutes on two CPU cores.
+
+**A stopwatch that counts ticks.** Timing rules such as "at least 10 ticks low" multiply a constant by an unknown divider,
+which is hard for a solver. [`formal/age.vh`](formal/age.vh) keeps the time as *whole ticks + leftover clocks*, so every
+timing rule becomes a comparison with a small constant and still holds for every divider.
+
+### How do I know the proofs mean something?
+
+A proof can pass because its assumptions rule out everything interesting. So each one also has to show a complete transfer
+that satisfies them, and it has to reject broken designs:
+
+| Proof | Broken versions tried | Result |
+|---|---|---|
+| UART | 8 | 8 refuted with a concrete failing run |
+| SPI | 12 | 10 refuted; 2 still proved, and rightly so: they cannot change this program's pins |
+| I2C | 10 | 9 refuted, including "ignores clock stretching"; 1 rejected without a concrete run |
+
+### What the proofs do not cover
+
+- One engine, starting from the state after a program has been loaded. The host port and loading are covered by tests.
+- SPI: mode 0, and the host empties the receive FIFO before it fills. I2C adds: one master, devices that follow the I2C
+  rules, and a host that opens each transaction with START.
+- Digital behaviour. Pad delay and signal quality are not in the model.
+
+## Everything else that was checked
+
+| Method | What it catches | Result |
+|---|---|---|
+| Golden model in Python, against the RTL in Verilator | Any difference in any engine register, on any clock, for every program and for random programs | 94 of 94 tests pass |
+| Device models that see only the wires and enforce timing limits | A program and its test sharing one misunderstanding | in the 94 |
+| Comparison with an independent PIO emulator | The golden model being wrong where Lemma and PIO agree | in the 94 |
+| Pin-level tests through the real host port | Loading, status, errors, pin wiring | 11 of 11, on RTL and on the final netlist |
+| Hand-built arithmetic proved equal to `+`, `-`, `<` | Mistakes in the optimised adders | proved for all operands |
+
+Tests need testing too. I planted bugs one at a time and required the tests to notice:
+
+| Where | Planted | Caught |
+|---|---|---|
+| Engine, core, FIFO, arithmetic RTL | 48 | 48 |
+| Host port and top level | 32 | 32 |
+| Golden model | 27 | 27 |
+| WS2812, 1-Wire, PS/2 and SWD programs | 18 | 18 |
+
+These are the final numbers, and the first ones were worse. The first host-port round missed 12 bugs, and most of those
+were real holes: nothing checked an aborted transfer, or how the dedicated pins were wired. The chip was right, the tests
+were not good enough, and both now have tests. Changes that cannot be seen at the pins are left out and listed in the scripts.
+
+**Not checked:** real devices, other than through models I wrote; USB and Ethernet receive; SPI modes 1 to 3.
+
+## Reaching 60 MHz
+
+The first two-engine layout reached 46 MHz at the worst corner. The final one reaches 66 MHz. In order of what I learned:
+
+- **Speed-oriented synthesis made the chip slower.** It produced a third more cells and up to twice the wire, and the wire
+  cost more than the gates gained. Some layouts could not be routed at all. Area-oriented synthesis with a few wide
+  operations [built by hand](src/lemma_arith.v) beat it on both counts.
+- **Both possible next addresses live in registers.** A jump and a fall-through can then each start reading program
+  memory at the beginning of the clock.
+- **The kit has no wire data for placement.** The tool took long wires for free and left the smallest gates driving them.
+  Supplying resistance and capacitance from the related SG13G2 kit turned -1.28 ns of slack into +1.45 ns on the same RTL.
+- **Two engines, not three.** Three engines overflowed the routing budget and hit a router error whose cause I did not find.
+
+I also blamed the wrong thing several times on the way (timing-driven placement, antenna jumpers, a repair step). What settled
+it each time was changing one setting and running it again.
+
+## How AI was used
+
+Claude, Anthropic's AI model, did most of the hands-on work: it wrote most of the RTL, tools, programs, tests, proofs and
+documentation, and analysed the layout runs, in a long conversation with me. I set the goal, approved the direction and the
+specification, ran the flow from my machine and decided what to submit. Because so much of the code was generated, the
+project leans on checks that do not depend on trusting its author: proofs that a solver has to accept, a second
+implementation compared on every clock, and planted bugs that the tests have to find.
+
+## Run it yourself
+
+```bash
+pip install "pytest>=9.0.2,<10" rp2040-pio-emulator==0.88.0      # Python 3.13, plus Verilator 5
+python -m pytest -q verif              # golden model, programs, RTL comparison: about a minute
+
+pip install -r test/requirements.txt   # in its own virtual environment (it pins an older pytest); plus Icarus Verilog
+cd test && make -B && cd ..            # pin-level tests: a few seconds
+
+python verif/mutate_rtl.py             # plant 48 bugs in the RTL: about 5 minutes
+python verif/mutate_host.py            # plant 32 bugs in the host port: about 4 minutes
+
+pip install yowasp-yosys yices-solver  # plus SymbiYosys (sby)
+python formal/arith.py                 # seconds
+python formal/prove.py uart_tx         # about 2 minutes
+python formal/prove.py spi_master      # about 2 minutes
+python formal/prove.py i2c_master      # 5 to 10 minutes
+```
+
+To see a proof fail, change a delay in `prog/i2c_master.lem` and run the last line again.
+
+## License
+
+Apache 2.0, see [LICENSE](LICENSE).
