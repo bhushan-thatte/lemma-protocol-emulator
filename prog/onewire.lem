@@ -1,0 +1,32 @@
+; 1-Wire master, standard speed, open drain. One tick is 2 us (div 120 at 60 MHz).
+; FIFO word: bit 0 = 1 -> bus reset, and the reply is 0 if a device answered;
+;            bit 0 = 0 -> send bits 8..1, LSB first; the reply holds the bits seen on the wire in 31..24 (send FF to read)
+.cfg od_mask 1
+.cfg pin_out 1
+.cfg pin_oe 1
+.wrap_target
+  pull
+  out x 1
+  jmp !x byte
+  set pins 0            ; reset: low for 482 us
+  set x 7
+low:
+  jmp x-- low [29]
+  set pins 1 [31]       ; let go, look for the presence pulse 70 us later
+  nop [2]
+  in pins 1
+  set x 6
+rest:
+  jmp x-- rest [29]
+  jmp done
+byte:
+  set y 7
+slot:
+  set pins 0 [2]        ; every slot opens with 6 us low
+  out pins 1 [2]        ; a 0 stays low, a 1 (or a read) lets go
+  in pins 1 [24]        ; sample 12 us into the slot
+  set pins 1 [2]        ; 62 us: let go and recover
+  jmp y-- slot
+done:
+  push
+.wrap

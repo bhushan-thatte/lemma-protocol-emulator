@@ -1,0 +1,14 @@
+; WS2812 / NeoPixel LED chain. The pulse width is the data. FIFO: one LED per word, G R B in bits 31..8.
+; 10 ticks per bit; div 7 at 60 MHz gives 350/817 ns for a 0 and 700/467 ns for a 1.
+; An empty FIFO leaves the line low, which latches the colours after the chip's reset time.
+.side_set 1
+.cfg out_right 0
+.cfg autopull 1
+.cfg pull_thr 24
+.cfg pin_oe 1
+bit:
+  out x 1 side 0 [3]
+  jmp !x zero side 1 [2]
+  jmp bit side 1 [2]
+zero:
+  nop side 0 [2]

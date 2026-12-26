@@ -1,0 +1,40 @@
+; PS/2 host, both directions: P0 = data, P1 = clock, open drain; the keyboard makes the clock. One tick is 1 us (div 60).
+; Receives: frame of 11 bits in 31..21 (start, 8 data LSB first, odd parity, stop).
+; Sends: FIFO word {stop = 1, odd parity, 8 data}; the reply is 0 when the device acknowledged.
+.cfg od_mask 3
+.cfg pin_out 3
+.cfg pin_oe 3
+.cfg set_count 2
+.cfg jmp_pin 1
+.wrap_target
+idle:
+  jmp txne send
+  jmp pin idle          ; clock still high
+  set x 10
+rx:
+  wait 0 pin 1 [3]      ; data is valid around the falling edge
+  in pins 1
+  wait 1 pin 1 [3]
+  jmp x-- rx
+  jmp done
+send:
+  pull
+  set pins 1 [31]       ; hold the clock low for over 100 us: "I want to talk"
+  set x 2
+hold:
+  jmp x-- hold [31]
+  set pins 0 [7]        ; data low is the start bit
+  set pins 2 [3]        ; let go of the clock
+  wait 1 pin 1
+  set x 9
+tx:
+  wait 0 pin 1 [3]
+  out pins 1            ; change data while the clock is low
+  wait 1 pin 1 [3]
+  jmp x-- tx
+  wait 0 pin 1 [3]
+  in pins 1             ; the device pulls data low: acknowledged
+  wait 1 pin 1
+done:
+  push
+.wrap
