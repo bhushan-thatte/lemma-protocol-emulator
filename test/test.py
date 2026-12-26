@@ -158,3 +158,66 @@ async def test_replace_one_program_while_the_other_runs(dut):
     await ClockCycles(dut.clk, 1300); t.cancel()
     from test_model import uart_decode
     assert uart_decode(w, 32) == data and int(dut.uo_out.value) >> 1 & 1
+
+@cocotb.test()
+async def test_host_port_corner_cases(dut):
+    h = await start(dut)
+    await h.push(0, 0x11111111, 0x22222222, 0x33333333, 0x44444444)
+    assert await h.status() == [0, 0x04]                       # exactly full is not an error
+    # CS rises in the middle of a word: nothing is written, and the next frame starts clean
+    for n in (3, 8, 21, 39):
+        h.pins(cs=0); await ClockCycles(dut.clk, 4, rising=False)
+        for i in range(n):
+            b = 0x40FFFFFFFF >> (39 - i) & 1
+            h.pins(0, 0, b); await ClockCycles(dut.clk, 4, rising=False); h.pins(1, 0, b); await ClockCycles(dut.clk, 4, rising=False)
+        h.pins(0, 0); await ClockCycles(dut.clk, 4, rising=False); h.pins(); await ClockCycles(dut.clk, 4, rising=False)
+        assert (await h.frame(0xA0, read=1))[0] >> 8 == 0x4C454D
+        assert await h.status() == [0, 0x04], n
+    # a long status read alternates its two words
+    assert await h.frame(0x90, read=5) == [0, 0x04, 0, 0x04, 0]
+    # MISO says "room" only while pushing
+    h.pins(cs=0); await ClockCycles(dut.clk, 4, rising=False); hi = 0
+    for i in range(40):
+        b = 0x5100000000 >> (39 - i) & 1      # to engine 1, whose FIFO has room
+        h.pins(0, 0, b); await ClockCycles(dut.clk, 4, rising=False); h.pins(1, 0, b); await ClockCycles(dut.clk, 4, rising=False); hi |= int(dut.uo_out.value) >> 7
+    h.pins(0, 0); await ClockCycles(dut.clk, 4, rising=False); h.pins(); await ClockCycles(dut.clk, 4, rising=False)
+    assert hi == 0
+
+@cocotb.test()
+async def test_status_and_late_words(dut):
+    h = await start(dut)
+    # engine 1 copies one word from TX to RX, then blocks on an empty TX FIFO
+    w, cfg, _, _ = assemble(".wrap_target\npull\nmov isr osr\npush\n.wrap")
+    await h.frame(0x10, [i << 24 | x for i, x in enumerate(w)]); await h.frame(0x21, cfgwords(cfg)); await h.frame(0x40, [0x202])
+    assert await h.status() == [0x22, 0]                       # enabled and stalled, engine 1 only
+    await h.push(1, 0xDEADBEEF); assert await h.frame(0x81, read=1) == [0xDEADBEEF]
+    assert await h.frame(0x81, read=1) == [0]                  # empty reads as 0, not as the old word
+    assert await h.status() == [0x2022, 0]
+    await h.frame(0x40, [0x2]); assert await h.status() == [0x2022, 0]        # flags stay until cleared
+    await h.frame(0x40, [1 << 31 | 0x2]); assert await h.status() == [0x22, 0]
+    # once the FIFO has wrapped, its next slot holds an old word: empty must still read as 0
+    for v in (5, 6, 7): await h.push(1, v); assert await h.frame(0x81, read=1) == [v]
+    assert await h.frame(0x81, read=1) == [0]
+    # a word that arrives while an empty read is on the wire is reported next time, not lost
+    w, cfg, _, _ = assemble("set x 6\nw:\njmp x-- w [31]\nset x 21\nmov isr x\npush\nh:\njmp h", origin=20)
+    await h.frame(0x40, [0]); await h.frame(0x10, [(20 + i) << 24 | x for i, x in enumerate(w)]); await h.frame(0x20, cfgwords(cfg)); await h.frame(0x40, [0x101])
+    assert await h.frame(0x80, read=1) == [0]; s = await h.status(); assert s[1] == 0x10, "the word must have arrived during that read"
+    assert await h.frame(0x80, read=1) == [21]
+
+@cocotb.test()
+async def test_both_fifos_and_every_pin(dut):
+    h = await start(dut); w, cfg, _, _ = assemble(".wrap_target\npull\nmov isr osr\npush\n.wrap")
+    await h.frame(0x10, [i << 24 | x for i, x in enumerate(w)])
+    for e in (0, 1): await h.frame(0x20 | e, cfgwords(cfg))
+    await h.frame(0x40, [0x303]); await h.push(0, 10, 11); await h.push(1, 20, 21)
+    assert await h.frame(0x80, read=1) == [10] and await h.frame(0x81, read=2) == [20, 21] and await h.frame(0x80, read=1) == [11]
+    # outputs: pins 0-7 are uio, pins 8-14 are uo[0]-uo[6]; each one alone
+    for i in range(15):
+        await h.frame(0x30, [0xFF << 16 | 1 << i])
+        assert int(dut.uio_out.value) | (int(dut.uo_out.value) & 0x7F) << 8 == 1 << i and int(dut.uio_oe.value) == 0xFF, i
+    # inputs: pins 0-7 are uio, 8-11 are ui[0]-ui[3], 12 is ui[7]
+    await h.frame(0x30, [0]); w, cfg, _, _ = assemble("pull\nmov isr pins\npush")
+    await h.frame(0x40, [0]); await h.frame(0x10, [i << 24 | x for i, x in enumerate(w)]); await h.frame(0x20, cfgwords(cfg)); await h.frame(0x40, [0x101])
+    for i in range(13):
+        dut.uio_in.value = 1 << i & 0xFF; h.ui = h.ui & 0x70 | (i - 8 < 4 and 1 << i >> 8 or 0) | (i == 12) << 7; h.pins()
+        await h.push(0, 0); assert await h.frame(0x80, read=1) == [1 << i], i
