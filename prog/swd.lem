@@ -1,7 +1,7 @@
 ; SWD (ARM debug) host: P0 = SWDIO, P1 = SWCLK. The bus turns around in mid-transfer, so the program moves runs of bits:
 ; FIFO word: bit 0 = drive the line, bits 7..1 = number of bits - 1, then up to 24 bits to send, LSB first.
 ; Every run replies with what was on the wire (left-aligned). The host strings runs into requests, ACKs and data.
-; 4 ticks per bit. The target changes SWDIO after the rising edge, so sample just before it.
+; 4 ticks per bit. The target changes SWDIO after the rising edge, so sample just before it. Needs div >= 2: the sample is taken 3 clocks early.
 .side_set 1
 .cfg side_base 1
 .cfg pin_oe 2

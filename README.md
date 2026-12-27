@@ -12,7 +12,7 @@ bigger things are built on, and that is the idea here.
 | Process, size | IHP 130 nm CMOS5L, 8x4 Tiny Tapeout tiles, 25,362 cells |
 | Engines | 2, independent, sharing a 64-word program memory |
 | Clock | 60 MHz; the layout reaches 66.0 MHz at 1.08 V, 125 °C and 100.2 MHz at 1.2 V, 25 °C |
-| Proved programs | UART transmit, SPI master (mode 0), I2C master |
+| Proved programs | UART transmit, SPI master (mode 0), I2C master, SWD host |
 | Tested programs | 11, from 3 to 28 instructions each |
 | Tiny Tapeout flow | layout, precheck and gate-level tests all pass |
 
@@ -82,7 +82,7 @@ bit:
 | USB low-speed transmit: NRZI, bit stuffing, CRC16 | 20 | tests |
 | 10BASE-T Ethernet transmit: Manchester, CRC32 | 23 | tests |
 | WS2812 LEDs | 4 | tests, **added after the RTL** |
-| SWD (ARM debug) host, read and write | 7 | tests, **added after the RTL** |
+| SWD (ARM debug) host, read and write | 7 | **proof**, tests, **added after the RTL** |
 | 1-Wire master | 19 | tests, **added after the RTL** |
 | PS/2 host, both directions | 24 | tests, **added after the RTL** |
 
@@ -94,6 +94,9 @@ later, to reach 60 MHz, and the same programs still pass.) They stress different
 pulse widths with no clock. SWD turns its data line around in the middle of a transfer. PS/2 follows a clock made by the
 other side. 1-Wire mixes 480 µs and 6 µs pulses on one wire. PS/2 and SWD were on my list of possible protocols from the
 start, so the honest claim is "added without touching the hardware", not "never thought of".
+
+SWD then went all the way: its [specification](formal/swd.sv) was written after the hardware was frozen, and the program is
+proved against it. A new protocol can get the same treatment as the ones the chip was designed for.
 
 ## Proving a program
 
@@ -137,12 +140,15 @@ that satisfies them, and it has to reject broken designs:
 | UART | 8 | 8 refuted with a concrete failing run |
 | SPI | 12 | 10 refuted; 2 still proved, and rightly so: they cannot change this program's pins |
 | I2C | 10 | 9 refuted, including "ignores clock stretching"; 1 rejected without a concrete run |
+| SWD | 15 | 13 refuted; 1 rejected without a concrete run; 1 still proved, because it cannot change this program's pins |
 
 ### What the proofs do not cover
 
 - One engine, starting from the state after a program has been loaded. The host port and loading are covered by tests.
 - SPI: mode 0, and the host empties the receive FIFO before it fills. I2C adds: one master, devices that follow the I2C
   rules, and a host that opens each transaction with START.
+- SWD: the proof is about runs of bits: right values, right direction, right clock, right reply. Putting runs together into
+  requests, acknowledges and parity is the host's job, and tests cover that. Replies need a divider of at least 2.
 - Digital behaviour. Pad delay and signal quality are not in the model.
 
 ## Everything else that was checked
@@ -210,6 +216,7 @@ pip install yowasp-yosys yices-solver  # plus SymbiYosys (sby)
 python formal/arith.py                 # seconds
 python formal/prove.py uart_tx         # about 2 minutes
 python formal/prove.py spi_master      # about 2 minutes
+python formal/prove.py swd             # about 2 minutes
 python formal/prove.py i2c_master      # 5 to 10 minutes
 ```
 
