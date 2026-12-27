@@ -75,6 +75,7 @@ class Chip:
         if not f or not s.eng[e].rxpre: return None
         s.eng[e].rxpre = 0              # one host pop per clock
         return f.pop(0)
+    def poke(s, a, v): s.imem[a] = v         # the host rewrites one instruction
     def ctrl(s, en, restart=0, flush=0):
         """Host control word, one bit per engine. A test that sets Engine.en itself skips the two start-up clocks."""
         for i, e in enumerate(s.eng):

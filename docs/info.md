@@ -56,7 +56,7 @@ Locations 0 to 9: `pins`, `x`, `y`, `null`, `isr`, `osr`, `timer`, `crc`, `pindi
 writes all except `osr` and `timer`. `mov` writes all. `out crc` takes one bit at a time.
 
 The assembler is `tools/asm.py`. A program file also holds its configuration (`.cfg`, `.side_set`, `.wrap_target`, `.wrap`),
-so one file describes a whole protocol. `prog/` has eleven examples, with the FIFO format of each in its first lines.
+so one file describes a whole protocol. `prog/` has thirteen examples, with the FIFO format of each in its first lines.
 
 ### Host port
 

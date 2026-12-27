@@ -178,3 +178,107 @@ def test_swd(div):
     assert read(0) == 0x2BA01477
     for v in (0, 0xFFFFFFFF, 0x80000001, 0x12345678): write(8, v); assert read(8) == v
     assert t.log[0] == ("R", 0) and len(t.log) == 9
+
+# ---------- USB low speed, receive. The transmitter here is independent of the engine's own.
+def usb_wave(pkt, bit, skew=0, jitter=0, rnd=None, idle=200):
+    """samples of (D-, D+) per clock; `bit` in clocks may be fractional; `skew` clocks with both lines low at each change"""
+    s, lev, ones = [], 0b10, 0
+    for i in range(8*len(pkt)):
+        b = pkt[i >> 3] >> (i & 7) & 1
+        if b: ones += 1
+        else: lev ^= 3; ones = 0
+        s.append(lev)
+        if ones == 6: lev ^= 3; ones = 0; s.append(lev)
+    s += [0, 0, 0b10]; w = [0b10]*idle; t = float(idle); prev = 0b10
+    for k, v in enumerate(s):
+        t += bit; end = round(t + (rnd.uniform(-jitter, jitter) if rnd and v and k < len(s)-1 and s[k+1] else 0)); n = end - len(w)
+        z = min(skew, n) if v != prev and v and prev else 0
+        w += [0]*z + [v]*(n - z); prev = v
+    return w
+def crc16(p):
+    c = 0xFFFF
+    for b in p:
+        for i in range(8): c = c >> 1 ^ (0xA001 if (c ^ b >> i) & 1 else 0)
+    c ^= 0xFFFF; return [c & 255, c >> 8]
+def usb_receive(w):
+    c = tm.load("usb_ls_rx"); got = []
+    for v in w + [0b10]*300:
+        c.clock((v & 1) | v & 2); x = c.pop(0)                       # pin 0 = D+, pin 1 = D-
+        if x is not None: got.append(x)
+    return got
+@pytest.mark.parametrize("ppm,skew,jitter", [(0, 0, 0), (15000, 0, 0), (-15000, 0, 0), (0, 12, 0), (15000, 12, 4), (-15000, 12, 4), (0, 0, 6)])
+def test_usb_ls_rx(ppm, skew, jitter):
+    rnd = random.Random(ppm + skew + jitter); w = []; pkts = []
+    for pay in ([], [0x00]*8, [0xFF]*8, [0x7E, 0xFC, 0xFF, 0x3F, 1, 2, 3, 0xFF], [0xFF, 0xFF, 0xFC], [rnd.randrange(256) for _ in range(8)], [rnd.randrange(256) for _ in range(8)]):
+        p = [0x80, 0xD2] if not pay else [0x80, 0xC3] + pay + crc16(pay); pkts.append(p)
+        w += usb_wave(p, 40*(1 + ppm/1e6), skew, jitter, rnd, idle=rnd.randrange(80, 200))
+    got = usb_receive(w); out, cur = [], []
+    for x in got:
+        if x == 0xFFFFFFFF: out.append(cur); cur = []
+        else: assert not x & 0xFFFFFF; cur.append(x >> 24)
+    assert out == pkts and not cur
+def test_usb_loopback():
+    """the engine's transmitter into the engine's receiver, on one chip, through the pins"""
+    from asm import assemble
+    a, ca, _, _ = assemble((tm.R/"prog/usb_ls_tx.lem").read_text()); b, cb, _, _ = assemble((tm.R/"prog/usb_ls_rx.lem").read_text(), origin=len(a)); ca.div = 5
+    c = tm.CHIP([ca, cb]); c.imem[:len(a)+len(b)] = a + b
+    for e in c.eng: e.en = True
+    p = [0x80, 0x4B, 0xFF, 0xFF, 0x00, 0x7F] + crc16([0xFF, 0xFF, 0x00, 0x7F]); q = list(p); got = []
+    for t in range(40*8*12):
+        if q and c.can_push(0): c.push(0, q.pop(0))
+        c.clock(c.pad_out() & 3 if c.pad_oe() & 3 == 3 else 2); x = c.pop(1)
+        if x is not None: got.append(x)
+    assert got == [x << 24 for x in p] + [0xFFFFFFFF]
+
+# ---------- 10BASE-T receive
+def crc32(p):
+    c = 0xFFFFFFFF
+    for b in p:
+        for i in range(8): c = c >> 1 ^ (0xEDB88320 if (c ^ b >> i) & 1 else 0)
+    return c ^ 0xFFFFFFFF
+def manchester(data, half, rnd=None, jitter=0, idle=1, phase=0.):
+    """line level at each clock; `half` a bit in clocks, may be fractional; edges move by up to +-jitter clocks"""
+    lev = []
+    for b in bytes([0x55]*7 + [0xD5]) + data:
+        for i in range(8): v = b >> i & 1; lev += [1 - v, v]
+    edges = [(phase + half*k + (rnd.uniform(-jitter, jitter) if rnd else 0), v) for k, v in enumerate(lev) if k == 0 or v != lev[k-1]]
+    end = phase + half*len(lev); w = []; j = -1
+    for t in range(int(end) + 1):
+        while j + 1 < len(edges) and edges[j+1][0] <= t: j += 1
+        w.append(edges[j][1] if j >= 0 else idle)
+    return w
+def eth_receive(c, wave, idle):
+    from asm import assemble
+    w, cfg, _, lab = assemble((tm.R/"prog/eth10_rx.lem").read_text()); got = []
+    def run(levels):
+        for v in levels:
+            c.clock(v); x = c.pop(0)
+            if x is not None: got.append(x)
+    run([idle]*40); run(wave); run([idle]*60); n = len(got)
+    c.ctrl(0); run([idle]*8)                                         # silence: stop, patch both loops, go on
+    patch = assemble("push noblock\nmov isr crc\npush noblock")[0]
+    for a in ("zero", "one"):
+        for i, x in enumerate(patch): c.poke(lab[a] + i, x); run([idle]*2)      # one write at a time, like the host port
+    c.ctrl(1); run([idle]*12); return got[:n], got[n], got[n+1]
+@pytest.mark.parametrize("n,ppm,jitter,idle", [(60, 0, 0, 1), (61, 100, 0, 1), (62, -100, 0, 0), (63, 0, .5, 1), (1514, 100, .5, 1), (64, -100, .5, 0)])
+def test_eth10_rx(n, ppm, jitter, idle):
+    rnd = random.Random(n + ppm)
+    for pay in (bytes(rnd.randrange(256) for _ in range(n)), b"\0"*n, b"\xff"*n):
+        for phase in (0., .3, .7):
+            f = pay + crc32(pay).to_bytes(4, "little"); c = tm.load("eth10_rx")
+            words, tail, crc = eth_receive(c, manchester(f, 3*(1 + ppm/1e6), rnd, jitter, idle, phase), idle)
+            k = len(f) % 4; assert b"".join(x.to_bytes(4, "little") for x in words) + tail.to_bytes(4, "little")[4-k:] == f and crc == 0xDEBB20E3
+    bad = bytearray(f); bad[7] ^= 4; assert eth_receive(tm.load("eth10_rx"), manchester(bytes(bad), 3), 1)[2] != 0xDEBB20E3
+def test_eth_loopback():
+    """a 60-byte frame from the engine's transmitter, which makes the FCS, to the receiver on the same chip"""
+    from asm import assemble
+    a, ca, chip, _ = assemble((tm.R/"prog/eth10_tx.lem").read_text()); b, cb, _, _ = assemble((tm.R/"prog/eth10_rx.lem").read_text(), origin=len(a))
+    c = tm.CHIP([ca, cb]); c.imem[:len(a)+len(b)] = a + b
+    for k, v in chip.items(): setattr(c, k, v)
+    for e in c.eng: e.en = True
+    f = bytes(random.Random(3).randrange(256) for _ in range(60)); q = [0x55555555, 0xD5555555] + [int.from_bytes(f[i:i+4], "little") for i in range(0, 60, 4)]; got = []
+    for t in range(6*8*80):
+        if q and c.can_push(0): c.push(0, q.pop(0))
+        c.clock(c.pad_out() & 1); x = c.pop(1)
+        if x is not None: got.append(x)
+    assert b"".join(x.to_bytes(4, "little") for x in got) == f + crc32(f).to_bytes(4, "little")

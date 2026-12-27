@@ -15,7 +15,7 @@ that is the idea here.
 | Clock | 60 MHz; the layout reaches 66.0 MHz at 1.08 V, 125 °C and 100.2 MHz at 1.2 V, 25 °C |
 | Proved hardware | the engines follow their instruction set for every program, setting and input; the FIFOs, pins, flags and host port are proved too |
 | Proved programs | UART transmit, SPI master (mode 0), I2C master, SWD host |
-| Tested programs | 11, from 3 to 28 instructions each |
+| Tested programs | 13, from 3 to 34 instructions each |
 | Tiny Tapeout flow | layout, precheck and gate-level tests all pass |
 
 - [Datasheet](docs/info.md): pins, instruction set, registers, host commands
@@ -82,7 +82,9 @@ bit:
 | UART receive | 11 | tests |
 | UART receive, finds the baud rate itself | 28 | tests |
 | USB low-speed transmit: NRZI, bit stuffing, CRC16 | 20 | tests |
+| USB low-speed receive: clock recovery, unstuffing, end of packet | 34 | tests, **added after the RTL** |
 | 10BASE-T Ethernet transmit: Manchester, CRC32 | 23 | tests |
+| 10BASE-T Ethernet receive: clock recovery, CRC32 | 14 | tests, **added after the RTL** |
 | WS2812 LEDs | 4 | tests, **added after the RTL** |
 | SWD (ARM debug) host, read and write | 7 | **proof**, tests, **added after the RTL** |
 | 1-Wire master | 19 | tests, **added after the RTL** |
@@ -90,12 +92,17 @@ bit:
 
 ### Protocols the chip was not built around
 
-The last four programs were written against RTL that was already committed (`3c551e4`), and they needed no hardware change:
+WS2812, SWD, 1-Wire and PS/2 were written against RTL that was already committed (`3c551e4`), and they needed no hardware change:
 commit `63620c9`, which adds them, touches only programs and tests. (The RTL changed once more
 later, to reach 60 MHz, and the same programs still pass.) They stress different things. WS2812 carries data in
 pulse widths with no clock. SWD turns its data line around in the middle of a transfer. PS/2 follows a clock made by the
 other side. 1-Wire mixes 480 µs and 6 µs pulses on one wire. PS/2 and SWD were on my list of possible protocols from the
 start, so the honest claim is "added without touching the hardware", not "never thought of".
+
+USB and Ethernet receive came after the hardware was frozen (tag `hardware-freeze`). Both recover the sender's clock from its
+edges. In simulation the USB receiver accepts a clock that is 5% off, where the standard asks for 1.5%. The Ethernet one has only six
+clocks per bit and accepts edges up to 8 ns early or late. Together with the two transmitters, both of the competition's stretch
+protocols work in both directions, each pair looped back through the pins of one chip in the tests.
 
 SWD then went all the way: its [specification](formal/swd.sv) was written after the hardware was frozen, and the program is
 proved against it. A new protocol can get the same treatment as the ones the chip was designed for.
@@ -182,7 +189,7 @@ that satisfies them, and it has to reject broken designs:
 
 | Method | What it catches | Result |
 |---|---|---|
-| Golden model in Python, against the RTL in Verilator | Any difference in any engine register, on any clock, for every program and for random programs | 94 of 94 tests pass |
+| Golden model in Python, against the RTL in Verilator | Any difference in any engine register, on any clock, for every program and for random programs | 115 of 115 tests pass |
 | Device models that see only the wires and enforce timing limits | A program and its test sharing one misunderstanding | in the 94 |
 | Comparison with an independent PIO emulator | The golden model being wrong where Lemma and PIO agree | in the 94 |
 | Pin-level tests through the real host port | Loading, status, errors, pin wiring | 11 of 11, on RTL and on the final netlist |
@@ -195,13 +202,13 @@ Tests need testing too. I planted bugs one at a time and required the tests to n
 | Engine, core, FIFO, arithmetic RTL | 48 | 48 |
 | Host port and top level | 32 | 32 |
 | Golden model | 27 | 27 |
-| WS2812, 1-Wire, PS/2 and SWD programs | 18 | 18 |
+| WS2812, 1-Wire, PS/2, SWD, USB and Ethernet receive programs | 47 | 47 |
 
 These are the final numbers, and the first ones were worse. The first host-port round missed 12 bugs, and most of those
 were real holes: nothing checked an aborted transfer, or how the dedicated pins were wired. The chip was right, the tests
 were not good enough, and both now have tests. Changes that cannot be seen at the pins are left out and listed in the scripts.
 
-**Not checked:** real devices, other than through models I wrote; USB and Ethernet receive; SPI modes 1 to 3.
+**Not checked:** real devices, other than through models I wrote; USB and Ethernet line electronics; SPI modes 1 to 3.
 
 ## Reaching 60 MHz
 

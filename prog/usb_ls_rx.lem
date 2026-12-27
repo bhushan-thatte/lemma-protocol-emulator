@@ -1,0 +1,58 @@
+; USB low-speed receiver, 1.5 Mbit/s, one clock per tick at 60 MHz (40 clocks per bit). P0 = D+, P1 = D-.
+; RX FIFO: one byte per word in bits 31..24, first the SYNC byte (80), then the packet; FFFFFFFF marks its end
+; (bits that do not fill a byte are dropped).
+; Removes NRZI and bit stuffing, and takes its timing from every edge. The host checks PID and CRC.
+; There is one loop per line state, and x counts the ones since the last 0. While a line changes over, both may be low
+; for up to 210 ns, so the end of a packet (both low) is only believed after a pause.
+.cfg jmp_pin 0
+.cfg in_base 1
+.cfg in_right 1
+.cfg autopush 1
+.cfg push_thr 8
+  mov crc !null         ; a supply of ones for `in`
+.wrap_target
+  wait 1 gpio 0 [15]    ; idle is J (D- high); SYNC begins with K (D+ high)
+zero_k:
+  in null 1             ; an edge is a 0
+start_k:
+  set x 5
+  set y 18              ; no edge for a bit and a half after the last one: that was a 1
+k:
+  jmp pin still_k
+  nop [13]
+  mov osr pins
+  jmp osrb zero_j
+  jmp end
+still_k:
+  jmp y-- k
+  in crc 1
+  jmp x-- more_k
+  wait 0 gpio 0         ; six ones: the next edge is a stuffed 0
+  jmp start_j [15]
+more_k:
+  set y 17
+  jmp k
+zero_j:
+  in null 1
+start_j:
+  set x 5
+  set y 12
+j:
+  mov osr pins
+  jmp osrb still_j
+  nop [13]
+  jmp pin zero_k
+  jmp end
+still_j:
+  jmp y-- j
+  in crc 1
+  jmp x-- more_j
+  wait 1 gpio 0
+  jmp start_k [15]
+more_j:
+  set y 11
+  jmp j
+end:
+  mov isr !null
+  push
+.wrap

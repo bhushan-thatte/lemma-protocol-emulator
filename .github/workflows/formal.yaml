@@ -11,6 +11,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: YosysHQ/setup-oss-cad-suite@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}   # avoids the download's rate limit
       - run: python3 formal/${{ matrix.proof }}
   planted-bugs:                       # the proofs must reject broken hardware; started by hand, because it takes about an hour
     if: github.event_name == 'workflow_dispatch'
@@ -23,4 +25,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: YosysHQ/setup-oss-cad-suite@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}   # avoids the download's rate limit
       - run: python3 formal/mutate_hw.py ${{ matrix.part }}

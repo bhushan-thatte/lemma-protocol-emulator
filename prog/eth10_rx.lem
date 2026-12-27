@@ -1,0 +1,31 @@
+; 10BASE-T receiver, one clock per tick at 60 MHz (6 clocks per bit), Manchester code from a line receiver on P0.
+; RX FIFO: the frame after the preamble, FCS included, four bytes per word, first byte lowest. The CRC register runs along.
+; Every bit has an edge in its middle: up is a 1, down is a 0. Four clocks after it the line shows the first half of the next bit,
+; which says what edge to wait for. Edges may be off by 8 ns. A frame ends in silence, with the engine waiting: the host then stops it, replaces the two
+; three-instruction loops by push / mov isr crc / push, and lets it go. That yields the last 0 to 3 bytes (left-aligned) and
+; the CRC register: DEBB20E3 for a good frame. A restart arms the engine for the next frame.
+.cfg jmp_pin 0
+.cfg in_right 1
+.cfg autopush 1
+.cfg push_thr 32
+.cfg crc_in 1
+.cfg crc_poly 0xEDB88320
+  set x 1
+  mov crc !null
+preamble:               ; 1 0 1 0 ... ends with two ones in a row
+  wait 0 pin 0
+  wait 1 pin 0 [3]
+  jmp pin preamble
+  wait 1 pin 0 [3]
+  jmp pin zero
+  jmp one
+zero:
+  wait 0 pin 0
+  in null 1 [2]
+  jmp pin zero
+.wrap_target
+one:
+  wait 1 pin 0
+  in x 1 [2]
+  jmp pin zero
+.wrap
