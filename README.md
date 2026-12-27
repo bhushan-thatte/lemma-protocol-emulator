@@ -96,7 +96,7 @@ WS2812, SWD, 1-Wire and PS/2 were written against RTL that was already committed
 commit `63620c9`, which adds them, touches only programs and tests. (The RTL changed once more
 later, to reach 60 MHz, and the same programs still pass.) They stress different things. WS2812 carries data in
 pulse widths with no clock. SWD turns its data line around in the middle of a transfer. PS/2 follows a clock made by the
-other side. 1-Wire mixes 480 µs and 6 µs pulses on one wire. PS/2 and SWD were on my list of possible protocols from the
+other side. 1-Wire mixes 480 µs and 6 µs pulses on one wire. PS/2 and SWD had been listed as possible protocols from the
 start, so the honest claim is "added without touching the hardware", not "never thought of".
 
 USB and Ethernet receive came after the hardware was frozen (tag `hardware-freeze`). Both recover the sender's clock from its
@@ -129,7 +129,7 @@ bits. Two more proofs cover the rest of the chip:
 | Core | 14 | 14 | 1 minute |
 | Host port | 32 | 32 | 20 seconds |
 
-Writing them also corrected me: my first description of a restart was wrong, and the solver showed the exact clock where the engine
+Writing them also exposed an error in the specification: the first description of a restart was wrong, and the solver showed the exact clock where the engine
 and the text disagreed. The proofs run on GitHub for every change, in the [formal workflow](../../actions/workflows/formal.yaml).
 
 ## Proving a program
@@ -168,7 +168,7 @@ timing rule becomes a comparison with a small constant and still holds for every
 asks that the line show the right value for one tick near the middle of each bit, and lets it do anything in between. That one
 assumption covers senders about 4% fast or slow, jitter and glitches together.
 
-### How do I know the proofs mean something?
+### Are the proofs meaningful?
 
 A proof can pass because its assumptions rule out everything interesting. So each one also has to show a complete transfer
 that satisfies them, and it has to reject broken designs:
@@ -196,12 +196,12 @@ that satisfies them, and it has to reject broken designs:
 | Method | What it catches | Result |
 |---|---|---|
 | Golden model in Python, against the RTL in Verilator | Any difference in any engine register, on any clock, for every program and for random programs | 115 of 115 tests pass |
-| Device models that see only the wires and enforce timing limits | A program and its test sharing one misunderstanding | in the 94 |
-| Comparison with an independent PIO emulator | The golden model being wrong where Lemma and PIO agree | in the 94 |
+| Device models that see only the wires and enforce timing limits | A program and its test sharing one misunderstanding | included in the 115 |
+| Comparison with an independent PIO emulator | The golden model being wrong where Lemma and PIO agree | included in the 115 |
 | Pin-level tests through the real host port | Loading, status, errors, pin wiring | 11 of 11, on RTL and on the final netlist |
 | Hand-built arithmetic proved equal to `+`, `-`, `<` | Mistakes in the optimised adders | proved for all operands |
 
-Tests need testing too. I planted bugs one at a time and required the tests to notice:
+The tests were themselves evaluated by fault injection. Bugs were planted one at a time, and the tests were required to detect each one:
 
 | Where | Planted | Caught |
 |---|---|---|
@@ -214,11 +214,11 @@ These are the final numbers, and the first ones were worse. The first host-port 
 were real holes: nothing checked an aborted transfer, or how the dedicated pins were wired. The chip was right, the tests
 were not good enough, and both now have tests. Changes that cannot be seen at the pins are left out and listed in the scripts.
 
-**Not checked:** real devices, other than through models I wrote; USB and Ethernet line electronics; SPI modes 1 to 3.
+**Not checked:** real devices, other than through models written for this project; USB and Ethernet line electronics; SPI modes 1 to 3.
 
 ## Reaching 60 MHz
 
-The first two-engine layout reached 46 MHz at the worst corner. The final one reaches 66 MHz. In order of what I learned:
+The first two-engine layout reached 46 MHz at the worst corner. The final one reaches 66 MHz. The main findings were:
 
 - **Speed-oriented synthesis made the chip slower.** It produced a third more cells and up to twice the wire, and the wire
   cost more than the gates gained. Some layouts could not be routed at all. Area-oriented synthesis with a few wide
@@ -227,24 +227,24 @@ The first two-engine layout reached 46 MHz at the worst corner. The final one re
   memory at the beginning of the clock.
 - **The kit has no wire data for placement.** The tool took long wires for free and left the smallest gates driving them.
   Supplying resistance and capacitance from the related SG13G2 kit turned -1.28 ns of slack into +1.45 ns on the same RTL.
-- **Two engines, not three.** Three engines overflowed the routing budget and hit a router error whose cause I did not find.
+- **Two engines, not three.** Three engines overflowed the routing budget and hit a router error whose cause was not found.
 
-I also blamed the wrong thing several times on the way (timing-driven placement, antenna jumpers, a repair step). What settled
-it each time was changing one setting and running it again.
+Several early explanations proved wrong (timing-driven placement, antenna jumpers, a repair step). Each was settled by changing a single
+setting and repeating the run.
 
 ## Team
 
 Bhushan Thatte (project lead) and Yash Kothari.
 
-## How AI was used
+## Use of AI tools
 
-This is an AI-assisted project. I (Bhushan) set the goal, approved the direction and the specification, and decided what went into the
-design and what to submit. I worked with Claude, Anthropic's AI model, as an engineering assistant throughout: under that
-direction it wrote RTL, tools, programs, tests, proofs and documentation, and analysed the layout runs.
+Claude, a large language model developed by Anthropic, was used throughout this work. The project goal, the overall direction and the
+specification were set or approved by the team, who also made the submission decisions. Under that direction, the model was used to
+write the RTL, software tools, protocol programs, tests, formal specifications and documentation, and to analyse the layout results.
 
-Working this way shaped the design of the project itself. Nobody should have to trust code because of who, or what, wrote it. So
-the important claims rest on checks that do not depend on the author: proofs that a solver has to accept, a second
-implementation compared on every clock, and planted bugs that the tests have to find.
+Correctness is therefore not argued from authorship. The main claims rest on evidence that can be reproduced independently: formal
+proofs checked by a solver, comparison of the RTL with a separate reference model on every clock cycle, and fault injection to measure
+whether the tests and proofs detect errors.
 
 ## Run it yourself
 
