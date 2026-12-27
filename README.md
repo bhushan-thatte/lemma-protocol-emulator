@@ -3,15 +3,17 @@
 # Lemma: a protocol emulator whose programs come with proofs
 
 Lemma is a small programmable chip that speaks wire protocols. UART, SPI and I2C are not circuits in it. They are short
-programs, loaded after the chip is made. What is new is the second half: **a program can be proved correct against the
-protocol's rules, on the chip's real RTL, for all data and all clock dividers.** A lemma is a small proved fact that
-bigger things are built on, and that is the idea here.
+programs, loaded after the chip is made. What is new is what can be said about them. **The engine is proved to follow its
+instruction set for every possible program, and a program can then be proved correct against its protocol's rules**, on the
+chip's real RTL, for all data and all clock dividers. A lemma is a small proved fact that bigger things are built on, and
+that is the idea here.
 
 | | |
 |---|---|
 | Process, size | IHP 130 nm CMOS5L, 8x4 Tiny Tapeout tiles, 25,362 cells |
 | Engines | 2, independent, sharing a 64-word program memory |
 | Clock | 60 MHz; the layout reaches 66.0 MHz at 1.08 V, 125 °C and 100.2 MHz at 1.2 V, 25 °C |
+| Proved hardware | the engine follows its instruction set, for every program, setting and input |
 | Proved programs | UART transmit, SPI master (mode 0), I2C master, SWD host |
 | Tested programs | 11, from 3 to 28 instructions each |
 | Tiny Tapeout flow | layout, precheck and gate-level tests all pass |
@@ -97,6 +99,20 @@ start, so the honest claim is "added without touching the hardware", not "never 
 
 SWD then went all the way: its [specification](formal/swd.sv) was written after the hardware was frozen, and the program is
 proved against it. A new protocol can get the same treatment as the ones the chip was designed for.
+
+## Proving the engine, for every program
+
+A chip that will run programs nobody has written yet needs a promise about all of them. [`formal/isa.sv`](formal/isa.sv)
+describes one clock of the instruction set in plain arithmetic, written from the datasheet and not from the RTL. The proof
+says that on every clock the engine does exactly that: every register, every pin and flag it writes, every FIFO word.
+
+The program memory holds *any* 64 words, so all programs are covered at once, including reserved instructions. So is every
+configuration, pin input, FIFO state, and host start, stop or restart. It takes about two and a half minutes. The assumptions are few: the
+memory does not change under a running program, settings change only while the engine is stopped, and side-set fits in its five
+bits. The proof is about one engine; the FIFOs, the host port and the merging of two engines' pins are covered by tests.
+
+The proof rejects all 41 bugs I planted in the engine. Writing it also corrected me: my first description of a restart was wrong, and the
+solver showed the exact clock where the engine and the text disagreed.
 
 ## Proving a program
 
@@ -214,6 +230,7 @@ python verif/mutate_host.py            # plant 32 bugs in the host port: about 4
 
 pip install yowasp-yosys yices-solver  # plus SymbiYosys (sby)
 python formal/arith.py                 # seconds
+python formal/isa.py                   # the engine, for every program: about 3 minutes
 python formal/prove.py uart_tx         # about 2 minutes
 python formal/prove.py spi_master      # about 2 minutes
 python formal/prove.py swd             # about 2 minutes
