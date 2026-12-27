@@ -9,30 +9,30 @@ proc verdict {name ok detail} { lappend ::results [list $name $ok]; say [format 
 # ---- engine 0 changes protocol; engine 1 is never touched
 set now ""
 set swaps 0
-proc use {name} {
+proc use_program {name} {
   if {$::now eq $name} return
-  if {$::now ne ""} { until "engine 0 to finish" {[drained 0]}; incr ::swaps }
-  load 0 $name; start 0; set ::now $name
+  if {$::now ne ""} { wait_until "engine 0 to finish" {[drained 0]}; incr ::swaps }
+  load_engine 0 $name; start_engine 0; set ::now $name
 }
-proc show {lines} { use oled; oled_show $lines }
+proc show_text {lines} { use_program oled; oled_show $lines }
 
 proc reset_chip {} {
   rset 1 0; rset 8 0 0 0 0 0 12; rset 16 0 0 0 0 0 12; set ::now ""; set ::running 0; pause 1; rset 1 1; pause 1; rset 4 0
 }
 proc identity {} {
-  set id [frame_read 0xA0 1]
+  set id [spi_read 0xA0 1]
   verdict "chip identity over SPI" [expr {$id eq "4c454d02"}] "read $id, expected 4c454d02"
 }
 
 # ---- display. The chip drives its reset and its two supply switches (low = on) as well as the data
 proc oled_power {on res vbat} {
   # uio 0,1 idle high and open drain (I2C); 2..6 driven (I2S, display); outputs uo 1..3 = reset, VDD off, VBAT off
-  pins [expr {3 | $res << 9 | (!$on) << 10 | (!$vbat) << 11}] 0x7F 0x03
+  set_pins [expr {3 | $res << 9 | (!$on) << 10 | (!$vbat) << 11}] 0x7F 0x03
 }
 proc display_on {} {
   oled_power 0 0 0; rset 1 3; pause 2
   oled_power 1 0 0; pause 2; oled_power 1 1 0; pause 2
-  use oled
+  use_program oled
   oled_send [oled_bytes 0 {0xAE 0xD5 0x80 0xA8 0x1F 0xD3 0x00 0x40 0x8D 0x14 0x20 0x00 0xA1 0xC8 0xDA 0x02 0x81 0x8F 0xD9 0xF1 0xDB 0x40 0xA4 0xA6}]
   oled_show {{} {} {} {}}
   oled_power 1 1 1; pause 100
@@ -43,7 +43,7 @@ proc display_on {} {
 
 # ---- audio codec: ADAU1761 at address 0x3B, 12 MHz master clock = 512 x 23437.5 Hz, no PLL
 proc codec_on {} {
-  use i2c
+  use_program i2c
   set ::nack 0
   creg 0x4000 0x03; pause 10
   set regs {0x40F9 0x7F  0x40FA 0x03  0x40F5 0x01  0x4015 0x00  0x4016 0x00  0x4017 0x00  0x401C 0x21  0x401E 0x41  0x4020 0x03
@@ -104,14 +104,14 @@ proc music_on {{words 0}} {
   if {!$words} { set words $::TUNEW }
   say "       loading [expr {4*$words/1024}] kB of music over JTAG ..."
   wr $::TUNE [make_tune $words]
-  load 1 i2s
+  load_engine 1 i2s
   rset 1 7; wr $::CHK 00000000
-  send 1 $::TUNE [expr {2*$words}] 3
-  start 1; pause 5
-  foreach {n bad lo hi late} [check] {}
+  dma_send 1 $::TUNE [expr {2*$words}] 3
+  start_engine 1; pause 5
+  foreach {n bad lo hi late} [read_checker] {}
   verdict "I2S stream" [expr {$n > 0 && !$bad}] "$n frames so far, $bad wrong"
 }
-proc volume {v} { use i2c; foreach r {0x4023 0x4024} { creg $r [expr {$v << 2 | 3}] }; foreach r {0x4023 0x4024} { incr ::i2c_bytes; if {[cread $r 1] != ($v << 2 | 3)} { incr ::i2c_bad } } }
+proc volume {v} { use_program i2c; foreach r {0x4023 0x4024} { creg $r [expr {$v << 2 | 3}] }; foreach r {0x4023 0x4024} { incr ::i2c_bytes; if {[cread $r 1] != ($v << 2 | 3)} { incr ::i2c_bad } } }
 
 # ---- the point of the demo: engine 0 changes protocol again and again while engine 1 streams
 proc live {rounds} {
@@ -119,17 +119,17 @@ proc live {rounds} {
   for {set i 0} {$i < $rounds} {incr i} {
     set v [expr {$::VOL - abs($i % 12 - 6)}]
     volume $v
-    foreach {n bad lo hi late} [check] {}
-    show [list "LIVE SWAPS $::swaps" "FRAMES $n" "WRONG $bad  I2C BAD $::i2c_bad" [list bar [expr {100*$v/57}]]]
+    foreach {n bad lo hi late} [read_checker] {}
+    show_text [list "LIVE SWAPS $::swaps" "FRAMES $n" "WRONG $bad  I2C BAD $::i2c_bad" [list bar [expr {100*$v/57}]]]
   }
   volume $::VOL
-  foreach {n bad lo hi late} [check] {}
+  foreach {n bad lo hi late} [read_checker] {}
   set err [expr {[rget 4] >> 8 & 255}]
   verdict "protocol swaps during audio" [expr {!$bad && $lo == 2560 && $hi == 2560 && !$err && $late < 5120}] \
     "[expr {$::swaps-$s0}] swaps, $n frames, $bad wrong, frame time $lo to $hi clocks (exact: 2560)"
 }
 proc memory_test {{words 1024}} {
-  set b0 $::i2c_bytes; use i2c; codec_memory $words
+  set b0 $::i2c_bytes; use_program i2c; codec_memory $words
   verdict "codec memory over I2C" [expr {!$::i2c_bad && !$::nack}] "[expr {$::i2c_bytes-$b0}] random bytes written and read back, $::i2c_bad wrong"
 }
 proc demo {} {
@@ -142,8 +142,8 @@ proc demo {} {
 proc soak {minutes} {
   set t0 [clock seconds]; set end [expr {$t0 + int(60*$minutes)}]; set passes 0
   while {[clock seconds] < $end} {
-    use i2c; codec_memory; live 10; incr passes
-    foreach {n bad lo hi late} [check] {}
+    use_program i2c; codec_memory; live 10; incr passes
+    foreach {n bad lo hi late} [read_checker] {}
     say [format "%s  %6d s  swaps %d  I2C bytes %d wrong %d  audio frames %d wrong %d  frame %d..%d clocks" \
       [clock format [clock seconds] -format %H:%M:%S] [expr {[clock seconds]-$t0}] $::swaps $::i2c_bytes $::i2c_bad $n $bad $lo $hi]
   }

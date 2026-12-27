@@ -219,7 +219,9 @@ The tests were themselves evaluated by fault injection. Bugs were planted one at
 
 These are the final numbers, and the first ones were worse. The first host-port round missed 12 bugs, and most of those
 were real holes: nothing checked an aborted transfer, or how the dedicated pins were wired. The chip was right, the tests
-were not good enough, and both now have tests. Changes that cannot be seen at the pins, or that keep the signals within the protocol's limits, are left out and listed in the scripts.
+were not good enough, and both now have tests. Changes that
+cannot be seen at the pins, or that keep the signals within the protocol's limits, are left out. The scripts in `verif/` list them for
+the RTL, the host port, and the I2S and display programs; the bugs in the other programs were planted by hand.
 
 **Not checked:** real devices, other than through models written for this project; USB and Ethernet line electronics; SPI modes 1 to 3.
 
@@ -266,6 +268,7 @@ zed/sim/build.sh && tclsh zed/sim/run.tcl 1024 93184 20   # the board demo, simu
 
 python verif/mutate_rtl.py             # plant 48 bugs in the RTL: about 5 minutes
 python verif/mutate_host.py            # plant 32 bugs in the host port: about 4 minutes
+python verif/mutate_prog.py            # plant 85 bugs in the I2S and display programs: about a minute
 
 pip install yowasp-yosys yices-solver  # plus SymbiYosys (sby)
 python formal/arith.py                 # seconds

@@ -34,7 +34,7 @@ proc capture {what} {
   set_property TRIGGER_COMPARE_VALUE eq32'b$pat $p
   set_property CONTROL.TRIGGER_POSITION 200 $ila
   run_hw_ila $ila
-  switch $what { i2c { use i2c; cread 0x4023 1 } display { show {"LOGIC ANALYSER" "SPI CAPTURE"} } }
+  switch $what { i2c { use_program i2c; cread 0x4023 1 } display { show_text {"LOGIC ANALYSER" "SPI CAPTURE"} } }
   wait_on_hw_ila -timeout 1 $ila
   set d [upload_hw_ila_data $ila]
   write_hw_ila_data -force -vcd_file $::zed/build/$what.vcd $d

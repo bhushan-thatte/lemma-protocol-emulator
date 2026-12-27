@@ -63,32 +63,32 @@ proc num {h} { return [expr {"0x$h"}] }
 proc hex {v} { return [format %08x [expr {$v & 0xffffffff}]] }
 proc rset {i args} { set d {}; foreach v $args { lappend d [hex $v] }; wr [expr {$::REG+$i}] $d }
 proc rget {i} { return [num [rd [expr {$::REG+$i}] 1]] }
-proc until {what cond} {
+proc wait_until {what cond} {
   for {set i 0} {$i < 2000} {incr i} { if {[uplevel 1 [list expr $cond]]} return; pause 1 }
   error "timed out waiting for $what"
 }
 
 # ---- the chip's SPI commands
-proc frame {cmd words} { wr $::FBUF $words; rset 2 $::FBUF [expr {$cmd | [llength $words] << 8}]; until "frame" {!([rget 4] & 1)} }
-proc frame_read {cmd n} { rset 2 $::FBUF [expr {$cmd | $n << 8}]; until "frame" {!([rget 4] & 1)}; return [rd $::FBUF $n] }
+proc spi_frame {cmd words} { wr $::FBUF $words; rset 2 $::FBUF [expr {$cmd | [llength $words] << 8}]; wait_until "frame" {!([rget 4] & 1)} }
+proc spi_read {cmd n} { rset 2 $::FBUF [expr {$cmd | $n << 8}]; wait_until "frame" {!([rget 4] & 1)}; return [rd $::FBUF $n] }
 set running 0
-proc control {run {restart 0} {flush 0}} { set ::running $run; frame 0x40 [list [hex [expr {$run | $restart << 8 | $flush << 16}]]] }
-proc start {e} { control [expr {$::running | 1 << $e}] [expr {1 << $e}] }
-proc load {e name} {
+proc chip_control {run {restart 0} {flush 0}} { set ::running $run; spi_frame 0x40 [list [hex [expr {$run | $restart << 8 | $flush << 16}]]] }
+proc start_engine {e} { chip_control [expr {$::running | 1 << $e}] [expr {1 << $e}] }
+proc load_engine {e name} {
   # Stops only engine e; the other one keeps running from its own part of the program memory.
-  control [expr {$::running & ~(1 << $e)}] 0 [expr {1 << $e}]
-  frame 0x10 $::PROG($name,code)
-  frame [expr {0x20 | $e}] $::PROG($name,cfg)
+  chip_control [expr {$::running & ~(1 << $e)}] 0 [expr {1 << $e}]
+  spi_frame 0x10 $::PROG($name,code)
+  spi_frame [expr {0x20 | $e}] $::PROG($name,cfg)
 }
-proc pins {out oe od} { frame 0x30 [list [hex [expr {$od << 24 | $oe << 16 | $out}]]] }
+proc set_pins {out oe od} { spi_frame 0x30 [list [hex [expr {$od << 24 | $oe << 16 | $out}]]] }
 proc dma {e} { return [expr {8 + 8*$e}] }
-proc send {e addr n {mode 0}} { rset [dma $e] $addr $n $mode; rset [expr {[dma $e]+5}] 1 }
-proc receive {e addr n} { rset [expr {[dma $e]+3}] $addr $n 2 }
+proc dma_send {e addr n {mode 0}} { rset [dma $e] $addr $n $mode; rset [expr {[dma $e]+5}] 1 }
+proc dma_receive {e addr n} { rset [expr {[dma $e]+3}] $addr $n 2 }
 proc sending {e} { return [expr {[rget 4] >> (1+2*$e) & 1}] }
 proc receiving {e} { return [expr {[rget 4] >> (2+2*$e) & 1}] }
 proc drained {e} {
   # The FIFO is empty and the engine is waiting for more.
-  foreach {a b} [frame_read 0x90 2] {}
+  foreach {a b} [spi_read 0x90 2] {}
   return [expr {([num $b] >> (8*$e) & 7) == 0 && ([num $a] >> (4+$e) & 1)}]
 }
 
@@ -105,8 +105,8 @@ proc i2c {dev bytes {nread 0}} {
     for {set i 0} {$i < $nread} {incr i} { set e [expr {$i == $nread-1}]; lappend w [i2c_word 0 $e 255 $e] }
   }
   set n [llength $w]
-  wr $::TXBUF $w; receive 0 $::RXBUF $n; send 0 $::TXBUF $n
-  until "I2C" {![receiving 0]}
+  wr $::TXBUF $w; dma_receive 0 $::RXBUF $n; dma_send 0 $::TXBUF $n
+  wait_until "I2C" {![receiving 0]}
   set r {}; set i 0
   foreach v [rd $::RXBUF $n] {
     set v [num $v]
@@ -127,7 +127,7 @@ proc oled_bytes {dc bytes} {
   foreach {a b c d} $bytes { lappend w [hex [expr {$a << 24 | $b << 16 | $c << 8 | $d}]] }
   return $w
 }
-proc oled_send {words} { wr $::TXBUF $words; send 0 $::TXBUF [llength $words]; until "display" {![sending 0]}; until "display" {[drained 0]} }
+proc oled_send {words} { wr $::TXBUF $words; dma_send 0 $::TXBUF [llength $words]; wait_until "display" {![sending 0]}; wait_until "display" {[drained 0]} }
 
 # 5x7 letters, one byte per column, lowest bit at the top
 set FONT {
@@ -161,4 +161,4 @@ proc oled_text {lines} {
 proc oled_show {lines} { oled_send [concat [oled_bytes 0 {0x21 0 127 0x22 0 3}] [oled_bytes 1 [oled_text $lines]]] }
 
 # ---- checker on the I2S pins: frames, wrong frames, shortest and longest frame in clocks, clocks since the last frame
-proc check {} { set r {}; foreach v [rd $::CHK 5] { lappend r [num $v] }; return $r }
+proc read_checker {} { set r {}; foreach v [rd $::CHK 5] { lappend r [num $v] }; return $r }

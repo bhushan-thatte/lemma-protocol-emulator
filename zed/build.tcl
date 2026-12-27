@@ -12,9 +12,9 @@ foreach f {project lemma_host lemma_core lemma_engine lemma_fifo lemma_arith} { 
 add_files -norecurse [glob $here/rtl/*.v]
 add_files -fileset constrs_1 -norecurse $here/zed.xdc
 
-create_ip -name jtag_axi -vendor xilinx.com -library ip -module_name jtag_axi_0
+create_ip -name jtag_axi -module_name jtag_axi_0
 set_property -dict [list CONFIG.PROTOCOL {0} CONFIG.M_AXI_DATA_WIDTH {32} CONFIG.M_AXI_ADDR_WIDTH {32} CONFIG.M_AXI_ID_WIDTH {1}] [get_ips jtag_axi_0]
-create_ip -name ila -vendor xilinx.com -library ip -module_name ila_0
+create_ip -name ila -module_name ila_0
 set_property -dict [list CONFIG.C_NUM_OF_PROBES {1} CONFIG.C_PROBE0_WIDTH {32} CONFIG.C_DATA_DEPTH {8192} CONFIG.C_EN_STRG_QUAL {1}] [get_ips ila_0]
 generate_target all [get_ips]
 set_property top zed_top [current_fileset]
