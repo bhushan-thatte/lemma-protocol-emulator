@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        proof: [hw.py isa, hw.py core, hw.py host, arith.py, prove.py uart_tx, prove.py spi_master, prove.py i2c_master, prove.py swd]
+        proof: [hw.py isa, hw.py core, hw.py host, arith.py, prove.py uart_tx, prove.py uart_rx, prove.py spi_master, prove.py i2c_master, prove.py swd]
     steps:
       - uses: actions/checkout@v7
       - uses: YosysHQ/setup-oss-cad-suite@v3

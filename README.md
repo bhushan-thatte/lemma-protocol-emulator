@@ -14,7 +14,7 @@ that is the idea here.
 | Engines | 2, independent, sharing a 64-word program memory |
 | Clock | 60 MHz; the layout reaches 66.0 MHz at 1.08 V, 125 °C and 100.2 MHz at 1.2 V, 25 °C |
 | Proved hardware | the engines follow their instruction set for every program, setting and input; the FIFOs, pins, flags and host port are proved too |
-| Proved programs | UART transmit, SPI master (mode 0), I2C master, SWD host |
+| Proved programs | UART transmit and receive, SPI master (mode 0), I2C master, SWD host |
 | Tested programs | 13, from 3 to 34 instructions each |
 | Tiny Tapeout flow | layout, precheck and gate-level tests all pass |
 
@@ -79,7 +79,7 @@ bit:
 | UART transmit | 4 | **proof**, tests |
 | SPI master, mode 0, full duplex | 3 | **proof**, tests |
 | I2C master: repeated START, ACK, clock stretching | 20 | **proof**, tests |
-| UART receive | 11 | tests |
+| UART receive | 11 | **proof**, tests |
 | UART receive, finds the baud rate itself | 28 | tests |
 | USB low-speed transmit: NRZI, bit stuffing, CRC16 | 20 | tests |
 | USB low-speed receive: clock recovery, unstuffing, end of packet | 34 | tests, **added after the RTL** |
@@ -152,7 +152,7 @@ Three things meet in one formal model: the specification, the compiled program, 
 Induction needs extra facts that tie the engine's registers to the protocol's progress. Those hints are proved along
 with everything else, so **a wrong hint can make a proof fail, but it cannot make a false one pass**.
 
-### Two techniques that made it practical
+### Three techniques that made it practical
 
 **One small proof per fact.** The SPI proof first ran out of time as one problem. [`formal/split.py`](formal/split.py) turns
 it into one problem per assertion: *if every assertion held on the previous clock, and the earlier ones in the list hold
@@ -164,6 +164,10 @@ minutes on two CPU cores.
 which is hard for a solver. [`formal/age.vh`](formal/age.vh) keeps the time as *whole ticks + leftover clocks*, so every
 timing rule becomes a comparison with a small constant and still holds for every divider.
 
+**Asking as little as possible of the other side.** The UART receiver's proof does not model a sender with an exact baud rate. It only
+asks that the line show the right value for one tick near the middle of each bit, and lets it do anything in between. That one
+assumption covers senders about 4% fast or slow, jitter and glitches together.
+
 ### How do I know the proofs mean something?
 
 A proof can pass because its assumptions rule out everything interesting. So each one also has to show a complete transfer
@@ -171,7 +175,8 @@ that satisfies them, and it has to reject broken designs:
 
 | Proof | Broken versions tried | Result |
 |---|---|---|
-| UART | 8 | 8 refuted with a concrete failing run |
+| UART transmit | 8 | 8 refuted with a concrete failing run |
+| UART receive | 12 | 9 refuted; 2 rejected without a concrete run; 1 still proved, because a valid frame never exercises it |
 | SPI | 12 | 10 refuted; 2 still proved, and rightly so: they cannot change this program's pins |
 | I2C | 10 | 9 refuted, including "ignores clock stretching"; 1 rejected without a concrete run |
 | SWD | 15 | 13 refuted; 1 rejected without a concrete run; 1 still proved, because it cannot change this program's pins |
@@ -181,6 +186,7 @@ that satisfies them, and it has to reject broken designs:
 - Each program proof is about one engine, starting from the state after its program has been loaded.
 - SPI: mode 0, and the host empties the receive FIFO before it fills. I2C adds: one master, devices that follow the I2C
   rules, and a host that opens each transaction with START.
+- UART receive: the sender's frames are valid. Broken ones (a low stop bit) are covered by tests.
 - SWD: the proof is about runs of bits: right values, right direction, right clock, right reply. Putting runs together into
   requests, acknowledges and parity is the host's job, and tests cover that. Replies need a divider of at least 2.
 - Digital behaviour. Pad delay and signal quality are not in the model.
@@ -258,6 +264,7 @@ python formal/hw.py isa                # the engine, for every program: about 2 
 python formal/hw.py core               # everything around the engines: about a minute
 python formal/hw.py host               # the host's SPI port: under a minute
 python formal/prove.py uart_tx         # about 2 minutes
+python formal/prove.py uart_rx         # about 5 minutes
 python formal/prove.py spi_master      # about 2 minutes
 python formal/prove.py swd             # about 2 minutes
 python formal/prove.py i2c_master      # 5 to 10 minutes
