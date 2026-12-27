@@ -13,7 +13,7 @@ that is the idea here.
 | Process, size | IHP 130 nm CMOS5L, 8x4 Tiny Tapeout tiles, 25,362 cells |
 | Engines | 2, independent, sharing a 64-word program memory |
 | Clock | 60 MHz; the layout reaches 66.0 MHz at 1.08 V, 125 °C and 100.2 MHz at 1.2 V, 25 °C |
-| Proved hardware | the engine follows its instruction set, for every program, setting and input |
+| Proved hardware | the engines follow their instruction set for every program, setting and input; the FIFOs, pins and flags around them are proved too |
 | Proved programs | UART transmit, SPI master (mode 0), I2C master, SWD host |
 | Tested programs | 11, from 3 to 28 instructions each |
 | Tiny Tapeout flow | layout, precheck and gate-level tests all pass |
@@ -109,9 +109,14 @@ says that on every clock the engine does exactly that: every register, every pin
 The program memory holds *any* 64 words, so all programs are covered at once, including reserved instructions. So is every
 configuration, pin input, FIFO state, and host start, stop or restart. It takes about two and a half minutes. The assumptions are few: the
 memory does not change under a running program, settings change only while the engine is stopped, and side-set fits in its five
-bits. The proof is about one engine; the FIFOs, the host port and the merging of two engines' pins are covered by tests.
+bits. This proof is about one engine.
 
-The proof rejects all 41 bugs I planted in the engine. Writing it also corrected me: my first description of a restart was wrong, and the
+A second one, [`formal/core.sv`](formal/core.sv), covers what surrounds the engines: program memory, FIFOs, the merging of both
+engines' pins, open drain, flags, start and stop. There the engines are replaced by stand-ins whose outputs can do anything, so it
+holds whatever the engines do. It takes about a minute and rejects all 14 bugs I planted. Between them the two proofs cover the
+whole chip except the host's SPI port, which is covered by tests.
+
+The engine proof rejects all 41 bugs I planted in the engine. Writing it also corrected me: my first description of a restart was wrong, and the
 solver showed the exact clock where the engine and the text disagreed.
 
 ## Proving a program
@@ -210,10 +215,12 @@ it each time was changing one setting and running it again.
 
 ## How AI was used
 
-Claude, Anthropic's AI model, did most of the hands-on work: it wrote most of the RTL, tools, programs, tests, proofs and
-documentation, and analysed the layout runs, in a long conversation with me. I set the goal, approved the direction and the
-specification, ran the flow from my machine and decided what to submit. Because so much of the code was generated, the
-project leans on checks that do not depend on trusting its author: proofs that a solver has to accept, a second
+This is an AI-assisted project. I set the goal, approved the direction and the specification, and decided what went into the
+design and what to submit. I worked with Claude, Anthropic's AI model, as an engineering assistant throughout: under that
+direction it wrote RTL, tools, programs, tests, proofs and documentation, and analysed the layout runs.
+
+Working this way shaped the design of the project itself. Nobody should have to trust code because of who, or what, wrote it. So
+the important claims rest on checks that do not depend on the author: proofs that a solver has to accept, a second
 implementation compared on every clock, and planted bugs that the tests have to find.
 
 ## Run it yourself
@@ -231,6 +238,7 @@ python verif/mutate_host.py            # plant 32 bugs in the host port: about 4
 pip install yowasp-yosys yices-solver  # plus SymbiYosys (sby)
 python formal/arith.py                 # seconds
 python formal/isa.py                   # the engine, for every program: about 3 minutes
+python formal/core.py                  # everything around the engines: about a minute
 python formal/prove.py uart_tx         # about 2 minutes
 python formal/prove.py spi_master      # about 2 minutes
 python formal/prove.py swd             # about 2 minutes
