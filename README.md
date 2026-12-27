@@ -1,4 +1,4 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/verify/badge.svg) ![](../../workflows/docs/badge.svg)
+![](../../workflows/gds/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/verify/badge.svg) ![](../../workflows/formal/badge.svg) ![](../../workflows/docs/badge.svg)
 
 # Lemma: a protocol emulator whose programs come with proofs
 
@@ -13,7 +13,7 @@ that is the idea here.
 | Process, size | IHP 130 nm CMOS5L, 8x4 Tiny Tapeout tiles, 25,362 cells |
 | Engines | 2, independent, sharing a 64-word program memory |
 | Clock | 60 MHz; the layout reaches 66.0 MHz at 1.08 V, 125 °C and 100.2 MHz at 1.2 V, 25 °C |
-| Proved hardware | the engines follow their instruction set for every program, setting and input; the FIFOs, pins and flags around them are proved too |
+| Proved hardware | the engines follow their instruction set for every program, setting and input; the FIFOs, pins, flags and host port are proved too |
 | Proved programs | UART transmit, SPI master (mode 0), I2C master, SWD host |
 | Tested programs | 11, from 3 to 28 instructions each |
 | Tiny Tapeout flow | layout, precheck and gate-level tests all pass |
@@ -109,15 +109,21 @@ says that on every clock the engine does exactly that: every register, every pin
 The program memory holds *any* 64 words, so all programs are covered at once, including reserved instructions. So is every
 configuration, pin input, FIFO state, and host start, stop or restart. It takes about two and a half minutes. The assumptions are few: the
 memory does not change under a running program, settings change only while the engine is stopped, and side-set fits in its five
-bits. This proof is about one engine.
+bits. Two more proofs cover the rest of the chip:
 
-A second one, [`formal/core.sv`](formal/core.sv), covers what surrounds the engines: program memory, FIFOs, the merging of both
-engines' pins, open drain, flags, start and stop. There the engines are replaced by stand-ins whose outputs can do anything, so it
-holds whatever the engines do. It takes about a minute and rejects all 14 bugs I planted. Between them the two proofs cover the
-whole chip except the host's SPI port, which is covered by tests.
+- [`formal/core.sv`](formal/core.sv): program memory, FIFOs, the merging of both engines' pins, open drain, flags, start and stop.
+  Here the engines are replaced by stand-ins whose outputs can do anything, so it holds whatever the engines do.
+- [`formal/host.sv`](formal/host.sv): the host's SPI port, from its pins inward. Every completed word does exactly one thing, once, with
+  the right data; a frame may be cut short at any bit; every bit read back is right. SCK is assumed to stay within its limit.
 
-The engine proof rejects all 41 bugs I planted in the engine. Writing it also corrected me: my first description of a restart was wrong, and the
-solver showed the exact clock where the engine and the text disagreed.
+| Proof | Planted bugs | Rejected | Time |
+|---|---|---|---|
+| Engine | 41 | 41 | 2 minutes |
+| Core | 14 | 14 | 1 minute |
+| Host port | 32 | 32 | 20 seconds |
+
+Writing them also corrected me: my first description of a restart was wrong, and the solver showed the exact clock where the engine
+and the text disagreed. The proofs run on GitHub for every change, in the [formal workflow](../../actions/workflows/formal.yaml).
 
 ## Proving a program
 
@@ -165,7 +171,7 @@ that satisfies them, and it has to reject broken designs:
 
 ### What the proofs do not cover
 
-- One engine, starting from the state after a program has been loaded. The host port and loading are covered by tests.
+- Each program proof is about one engine, starting from the state after its program has been loaded.
 - SPI: mode 0, and the host empties the receive FIFO before it fills. I2C adds: one master, devices that follow the I2C
   rules, and a host that opens each transaction with START.
 - SWD: the proof is about runs of bits: right values, right direction, right clock, right reply. Putting runs together into
@@ -241,8 +247,9 @@ python verif/mutate_host.py            # plant 32 bugs in the host port: about 4
 
 pip install yowasp-yosys yices-solver  # plus SymbiYosys (sby)
 python formal/arith.py                 # seconds
-python formal/isa.py                   # the engine, for every program: about 3 minutes
-python formal/core.py                  # everything around the engines: about a minute
+python formal/hw.py isa                # the engine, for every program: about 2 minutes
+python formal/hw.py core               # everything around the engines: about a minute
+python formal/hw.py host               # the host's SPI port: under a minute
 python formal/prove.py uart_tx         # about 2 minutes
 python formal/prove.py spi_master      # about 2 minutes
 python formal/prove.py swd             # about 2 minutes

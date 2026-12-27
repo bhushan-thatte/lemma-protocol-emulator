@@ -1,0 +1,26 @@
+name: formal
+on: [push, workflow_dispatch]
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        proof: [hw.py isa, hw.py core, hw.py host, arith.py, prove.py uart_tx, prove.py spi_master, prove.py i2c_master, prove.py swd]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: YosysHQ/setup-oss-cad-suite@v3
+      - run: python3 formal/${{ matrix.proof }}
+  planted-bugs:                       # the proofs must reject broken hardware; started by hand, because it takes about an hour
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [isa, core, host]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: YosysHQ/setup-oss-cad-suite@v3
+      - run: python3 formal/mutate_hw.py ${{ matrix.part }}

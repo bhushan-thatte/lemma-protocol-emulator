@@ -10,7 +10,7 @@ module core (
   lemma_core #(.N(2)) c (.clk(clk), .rst_n(up), .pads_in(pads), .pads_out(po), .pads_oe(poe), .imem_we(imem_we), .imem_addr(imem_addr), .imem_data(imem_data),
     .cfg_we(cfg_we), .cfg_addr(cfg_addr), .cfg_data(cfg_data), .pin_we(pin_we), .ctrl_we(ctrl_we), .host_irq_set(hset), .host_irq_clr(hclr),
     .tx_push(push), .rx_pop(pop), .tx_data(data), .rx_head(rxh), .tx_count(txc), .rx_count(rxc), .irq(irq), .en(en), .stalled(st));
-  // ---- what each engine is given and what it does, connected by core.py
+  // ---- what each engine is given and what it does, connected by hw.py
   wire [5:0] u_e0_fa0, e0_fa0; assign e0_fa0 = u_e0_fa0 + 6'd0;
   wire [5:0] u_e0_fa1, e0_fa1; assign e0_fa1 = u_e0_fa1 + 6'd0;
   wire [19:0] u_e0_fetch_d0, e0_fetch_d0; assign e0_fetch_d0 = u_e0_fetch_d0 + 20'd0;

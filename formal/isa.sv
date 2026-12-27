@@ -15,7 +15,7 @@ module isa (
     .fetch_a0(a0), .fetch_a1(a1), .fetch_d0(word(a0)), .fetch_d1(word(a1)), .pins_in(pins), .irq(irq), .irq_set(is), .irq_clr(ic),
     .out_m(om), .out_v(ov), .dir_m(dm), .dir_v(dv), .tx_head(tx_head), .tx_empty(tx_empty), .rx_full(rx_full),
     .tx_pop(tx_pop), .rx_push(rx_push), .rx_data(rx_data), .stalled(st));
-  // ---- read-only views of the engine. isa.py connects u_*; v_* adds 0, because a plain alias would lose the connection
+  // ---- read-only views of the engine. hw.py connects u_*; v_* adds 0, because a plain alias would lose the connection
   wire [5:0] u_pc, v_pc; assign v_pc = u_pc + 6'd0;
   wire [5:0] u_seq, v_seq; assign v_seq = u_seq + 6'd0;
   wire [5:0] u_tgt, v_tgt; assign v_tgt = u_tgt + 6'd0;
@@ -34,7 +34,9 @@ module isa (
   wire [31:0] u_crc, v_crc; assign v_crc = u_crc + 32'd0;
   wire [31:0] u_timer, v_timer; assign v_timer = u_timer + 32'd0;
   wire [15:0] u_divc, v_divc; assign v_divc = u_divc + 16'd0;
-  wire [15:0] u_fval, v_fval; assign v_fval = u_fval + 16'd0; wire [3:0] u_fbase, v_fbase, u_fcnt, v_fcnt; assign v_fbase = u_fbase + 4'd0; assign v_fcnt = u_fcnt + 4'd0;
+  wire [15:0] u_fval, v_fval; assign v_fval = u_fval + 16'd0;
+  wire [3:0] u_fbase, v_fbase; assign v_fbase = u_fbase + 4'd0;
+  wire [3:0] u_fcnt, v_fcnt; assign v_fcnt = u_fcnt + 4'd0;
   // ---- configuration, as the register table describes it
   reg [15:0] div; reg [5:0] wbot, wtop, start; reg [3:0] obase, ocount, sbase, sdbase, ibase, jpin; reg [2:0] scount, sdcount;
   reg sdopt, sddir, oright, iright, apull, apush, crcout, crcin; reg [4:0] pthr, uthr; reg [31:0] poly;
