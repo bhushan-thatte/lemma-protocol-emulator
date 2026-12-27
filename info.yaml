@@ -1,7 +1,7 @@
 # Tiny Tapeout project information
 project:
   title:        "Lemma: programmable protocol engine"      # Project title
-  author:       "Bhushan Thatte"      # Your name
+  author:       "Bhushan Thatte, Yash Kothari"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "Reprogrammable engines that speak UART, SPI, I2C, USB, Ethernet and protocols not yet planned"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc

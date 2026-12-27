@@ -213,9 +213,13 @@ The first two-engine layout reached 46 MHz at the worst corner. The final one re
 I also blamed the wrong thing several times on the way (timing-driven placement, antenna jumpers, a repair step). What settled
 it each time was changing one setting and running it again.
 
+## Team
+
+Bhushan Thatte (project lead) and Yash Kothari.
+
 ## How AI was used
 
-This is an AI-assisted project. I set the goal, approved the direction and the specification, and decided what went into the
+This is an AI-assisted project. I (Bhushan) set the goal, approved the direction and the specification, and decided what went into the
 design and what to submit. I worked with Claude, Anthropic's AI model, as an engineering assistant throughout: under that
 direction it wrote RTL, tools, programs, tests, proofs and documentation, and analysed the layout runs.
 
