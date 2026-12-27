@@ -15,7 +15,7 @@ that is the idea here.
 | Clock | 60 MHz; the layout reaches 66.0 MHz at 1.08 V, 125 °C and 100.2 MHz at 1.2 V, 25 °C |
 | Proved hardware | the engines follow their instruction set for every program, setting and input; the FIFOs, pins, flags and host port are proved too |
 | Proved programs | UART transmit and receive, SPI master (mode 0), I2C master, SWD host |
-| Tested programs | 13, from 3 to 34 instructions each |
+| Tested programs | 15, from 3 to 34 instructions each |
 | Tiny Tapeout flow | layout, precheck and gate-level tests all pass |
 
 - [Datasheet](docs/info.md): pins, instruction set, registers, host commands
@@ -89,6 +89,8 @@ bit:
 | SWD (ARM debug) host, read and write | 7 | **proof**, tests, **added after the RTL** |
 | 1-Wire master | 19 | tests, **added after the RTL** |
 | PS/2 host, both directions | 24 | tests, **added after the RTL** |
+| I2S audio master, full duplex | 14 | tests, **added after the RTL** |
+| SPI display with a data/command pin | 8 | tests, **added after the RTL** |
 
 ### Protocols the chip was not built around
 
@@ -103,6 +105,10 @@ USB and Ethernet receive came after the hardware was frozen (tag `hardware-freez
 edges. In simulation the USB receiver accepts a clock that is 5% off, where the standard asks for 1.5%. The Ethernet one has only six
 clocks per bit and accepts edges up to 8 ns early or late. Together with the two transmitters, both of the competition's stretch
 protocols work in both directions, each pair looped back through the pins of one chip in the tests.
+
+I2S and the display program were also written after the freeze, for the parts on a ZedBoard. The [board design](zed) connects the
+unchanged chip to them. One engine streams audio while the other switches between I2C and SPI, and a checker in the FPGA compares
+every audio frame. This has been simulated with the lab's own script, and has not yet been run on the board.
 
 SWD then went all the way: its [specification](formal/swd.sv) was written after the hardware was frozen, and the program is
 proved against it. A new protocol can get the same treatment as the ones the chip was designed for.
@@ -195,9 +201,9 @@ that satisfies them, and it has to reject broken designs:
 
 | Method | What it catches | Result |
 |---|---|---|
-| Golden model in Python, against the RTL in Verilator | Any difference in any engine register, on any clock, for every program and for random programs | 115 of 115 tests pass |
-| Device models that see only the wires and enforce timing limits | A program and its test sharing one misunderstanding | included in the 115 |
-| Comparison with an independent PIO emulator | The golden model being wrong where Lemma and PIO agree | included in the 115 |
+| Golden model in Python, against the RTL in Verilator | Any difference in any engine register, on any clock, for every program and for random programs | 124 of 124 tests pass |
+| Device models that see only the wires and enforce timing limits | A program and its test sharing one misunderstanding | included in the 124 |
+| Comparison with an independent PIO emulator | The golden model being wrong where Lemma and PIO agree | included in the 124 |
 | Pin-level tests through the real host port | Loading, status, errors, pin wiring | 11 of 11, on RTL and on the final netlist |
 | Hand-built arithmetic proved equal to `+`, `-`, `<` | Mistakes in the optimised adders | proved for all operands |
 
@@ -209,10 +215,11 @@ The tests were themselves evaluated by fault injection. Bugs were planted one at
 | Host port and top level | 32 | 32 |
 | Golden model | 27 | 27 |
 | WS2812, 1-Wire, PS/2, SWD, USB and Ethernet receive programs | 47 | 47 |
+| I2S and display programs | 85 | 85 |
 
 These are the final numbers, and the first ones were worse. The first host-port round missed 12 bugs, and most of those
 were real holes: nothing checked an aborted transfer, or how the dedicated pins were wired. The chip was right, the tests
-were not good enough, and both now have tests. Changes that cannot be seen at the pins are left out and listed in the scripts.
+were not good enough, and both now have tests. Changes that cannot be seen at the pins, or that keep the signals within the protocol's limits, are left out and listed in the scripts.
 
 **Not checked:** real devices, other than through models written for this project; USB and Ethernet line electronics; SPI modes 1 to 3.
 
@@ -254,6 +261,8 @@ python -m pytest -q verif              # golden model, programs, RTL comparison:
 
 pip install -r test/requirements.txt   # in its own virtual environment (it pins an older pytest); plus Icarus Verilog
 cd test && make -B && cd ..            # pin-level tests: a few seconds
+
+zed/sim/build.sh && tclsh zed/sim/run.tcl 1024 93184 20   # the board demo, simulated: under a minute; plus Tcl
 
 python verif/mutate_rtl.py             # plant 48 bugs in the RTL: about 5 minutes
 python verif/mutate_host.py            # plant 32 bugs in the host port: about 4 minutes

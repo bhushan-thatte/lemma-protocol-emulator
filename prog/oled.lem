@@ -1,0 +1,21 @@
+; SPI display (SSD1306 and similar): SPI mode 0 plus the data/command pin, driven by the program instead of by the host.
+; FIFO: packets of one header word and then data, MSB first. Header: [31] D/C, [30:0] number of bits - 1, a multiple of 32.
+; MOSI=P5 SCK=P6 D/C=P8 (chip pin uo[0]). div 4 at 60 MHz gives 7.5 MHz.
+.side_set 1
+.cfg out_base 5
+.cfg side_base 6
+.cfg set_base 8
+.cfg out_right 0
+.cfg autopull 1
+.cfg pin_oe 96
+.cfg div 4
+  out x 1 side 0
+  out y 31 side 0
+  jmp !x command side 0
+  set pins 1 side 0
+  jmp bit side 0
+command:
+  set pins 0 side 0
+bit:
+  out pins 1 side 0
+  jmp y-- bit side 1

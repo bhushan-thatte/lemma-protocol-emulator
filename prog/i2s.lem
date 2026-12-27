@@ -1,0 +1,32 @@
+; I2S master, full duplex: 16-bit stereo in 32-bit slots, BCLK = 64 fs. FIFO: one frame per word, left in bits 31..16.
+; SD out=P2 BCLK=P3 LRCLK=P4, SD in=P8. 4 ticks per bit; div 10 at 60 MHz gives fs = 23,437.5 Hz.
+; LRCLK and data change on the falling edge of BCLK, and each sample starts one bit after LRCLK, as I2S requires.
+; Set autopush to 1 to also receive one word per frame; the host must then keep the RX FIFO from filling.
+.side_set 2
+.cfg side_base 3
+.cfg out_base 2
+.cfg set_base 2
+.cfg in_base 8
+.cfg out_right 0
+.cfg in_right 0
+.cfg autopull 1
+.cfg pin_oe 28
+.cfg div 10
+  set x 15 side 0 [1]
+  set y 14 side 1 [1]
+left:
+  out pins 1 side 0 [1]
+  in pins 1 side 1
+  jmp x-- left side 1
+lpad:
+  set pins 0 side 0 [1]
+  jmp y-- lpad side 1 [1]
+  set x 15 side 2 [1]
+  set y 14 side 3 [1]
+right:
+  out pins 1 side 2 [1]
+  in pins 1 side 3
+  jmp x-- right side 3
+rpad:
+  set pins 0 side 2 [1]
+  jmp y-- rpad side 3 [1]

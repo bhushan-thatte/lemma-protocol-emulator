@@ -16,3 +16,8 @@ __pycache__/
 .pytest_cache/
 rtl_tb/obj/
 formal/work/
+
+zed/build/
+zed/sim/obj/
+.Xil/
+vivado*

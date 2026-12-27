@@ -5,7 +5,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update && sudo apt-get install -y verilator
+      - run: sudo apt-get update && sudo apt-get install -y verilator tcl
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'

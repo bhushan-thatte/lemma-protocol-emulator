@@ -282,3 +282,48 @@ def test_eth_loopback():
         c.clock(c.pad_out() & 1); x = c.pop(1)
         if x is not None: got.append(x)
     assert b"".join(x.to_bytes(4, "little") for x in got) == f + crc32(f).to_bytes(4, "little")
+
+# ---------- I2S, full duplex, against a codec that follows the ADAU1761 data sheet: LRCLK low = left, one bit of delay,
+# data changes after a falling BCLK (its own output up to 25 ns later) and is sampled on the rising one
+def test_i2s_duplex():
+    rnd = random.Random(8); n = 40; tx = [rnd.getrandbits(32) for _ in range(n)]; adc = [rnd.getrandbits(32) for _ in range(n + 1)]
+    c = tm.load("i2s", autopush=1); c.pin_oe |= 0xFF; q = list(tx); got = []; frames = []; falls = []
+    b = lr = 1; bits = []; run = False; adcq = []; line = 0; change = None; lastchg = 0; out = 0; rises = []
+    for t in range(n*2560 + 1500):
+        if q and c.can_push(0): c.push(0, q.pop(0))
+        r = c.pop(0)
+        if r is not None: got.append(r)
+        c.clock(line << 8); o = c.pad_out(); nb, nl, sd = o >> 3 & 1, o >> 4 & 1, o >> 2 & 1
+        if (nl, sd) != out: assert not nb and t - (rises[-1] if rises else -99) >= 1, "LRCLK or data moved while BCLK was high"; out = (nl, sd); lastchg = t
+        if change is not None and t >= change[0]: line = change[1]; change = None
+        if nb and not b:
+            rises.append(t); assert t - lastchg >= 1
+            if run: bits.append(sd)
+            if not nl and (lr or not run):
+                if run: frames.append(bits)
+                run, bits = True, []; k = len(frames); w = adc[k] if k < len(adc) else 0
+                adcq = [w >> 31 - i & 1 for i in range(16)] + [0]*16 + [w >> 15 - i & 1 for i in range(16)] + [0]*16; falls.append(t)
+            lr = nl
+        if b and not nb and adcq: change = (t + 2, adcq.pop(0))
+        b = nb
+        if len(frames) == n: break
+    val = lambda f: int("".join(map(str, f[:16] + f[32:48])), 2)
+    assert all(len(f) == 64 and not any(f[16:32] + f[48:]) for f in frames) and [val(f) for f in frames] == tx
+    assert {y - x for x, y in zip(falls, falls[1:])} == {2560} and {y - x for x, y in zip(rises, rises[1:])} == {40}
+    assert got[:n - 1] == adc[:n - 1]
+
+# ---------- SPI display with a D/C pin, SSD1306 limits: 100 ns clock period, 15 ns set-up and hold
+def test_oled():
+    rnd = random.Random(4); pk = [(d, [rnd.getrandbits(8) for _ in range(4*rnd.randint(1, 6))]) for d in (0, 1, 1, 0, 0, 1)]
+    q = []
+    for d, bs in pk: q += [d << 31 | 8*len(bs) - 1] + [int.from_bytes(bytes(bs[i:i+4]), "big") for i in range(0, len(bs), 4)]
+    c = tm.load("oled"); got = []; sh = []; ps = 0; prev = None; rise = -99; moved = -99
+    for t in range(40000):
+        if q and rnd.random() < .02 and c.can_push(0): c.push(0, q.pop(0))
+        c.clock(0); o = c.pad_out(); s, m = o >> 6 & 1, (o >> 5 & 1, o >> 8 & 1)
+        if m != prev: assert t - rise >= 1 and not (s and ps); prev = m; moved = t
+        if s and not ps: assert t - rise >= 6 and t - moved >= 1; rise = t; sh.append(m)
+        ps = s
+    assert not len(sh) % 8
+    got = [(sh[i][1], int("".join(str(x[0]) for x in sh[i:i+8]), 2)) for i in range(0, len(sh), 8)]
+    assert all(len({x[1] for x in sh[i:i+8]}) == 1 for i in range(0, len(sh), 8)) and got == [(d, b) for d, bs in pk for b in bs]
