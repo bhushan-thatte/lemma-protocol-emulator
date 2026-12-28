@@ -108,7 +108,8 @@ protocols work in both directions, each pair looped back through the pins of one
 
 I2S and the display program were also written after the freeze, for the parts on a ZedBoard. The [board design](zed) connects the
 unchanged chip to them. One engine streams audio while the other switches between I2C and SPI, and a checker in the FPGA compares
-every audio frame. This has been simulated with the lab's own script, and has not yet been run on the board.
+every audio frame. This has been simulated with the lab's own script and built for the FPGA, where it
+meets timing at 60 MHz. It has not yet been run on the board.
 
 SWD then went all the way: its [specification](formal/swd.sv) was written after the hardware was frozen, and the program is
 proved against it. A new protocol can get the same treatment as the ones the chip was designed for.

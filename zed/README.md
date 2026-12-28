@@ -3,7 +3,13 @@
 The submitted RTL, unchanged, runs in the FPGA of a ZedBoard at 60 MHz and drives two parts that are soldered to that board:
 an ADAU1761 audio codec (I2C and I2S) and an SSD1306 display (SPI with a data/command pin). The chip's pins go straight to them.
 
-**Status: simulated, not yet run on the board.** Results from the board will be added here.
+**Status: simulated and built, not yet run on the board.** Results from the board will be added here.
+
+| Vivado 2025.2, xc7z020-1 | |
+|---|---|
+| Timing at 60 MHz | met, 1.72 ns to spare |
+| Look-up tables, registers | 8,325 (16 %), 7,924 (7 %), including the logic analyser and JTAG |
+| Block RAM | 106 of 140, almost all of it for the music |
 
 ```
  PC, Vivado Tcl ── JTAG ── memory + host ── SPI ── chip ──┬── uio 0,1    I2C ── codec registers and memory ┐
