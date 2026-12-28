@@ -4,7 +4,6 @@
 set here [file dirname [file normalize [info script]]]
 set src  [file normalize $here/../src]
 set part xc7z020clg484-1
-set jobs [expr {[info exists env(JOBS)] ? $env(JOBS) : 4}]
 file mkdir $here/build
 create_project -force lemma_zed $here/build/project -part $part
 set_property target_language Verilog [current_project]
@@ -20,14 +19,25 @@ generate_target all [get_ips]
 set_property top zed_top [current_fileset]
 update_compile_order -fileset sources_1
 
-launch_runs synth_1 -jobs $jobs
-wait_on_run synth_1
-if {[get_property PROGRESS [get_runs synth_1]] ne "100%"} { puts "LEMMA: SYNTHESIS FAILED"; exit 1 }
+# One process at a time and no helper processes, so that a laptop does not run out of memory. A step that dies is tried again.
+proc unfinished {} { set r {}; foreach x [get_runs *synth_1] { if {[get_property PROGRESS $x] ne "100%"} { lappend r $x } }; return $r }
+proc step {what run args} {
+  for {set try 1} {$try <= 3} {incr try} {
+    puts "LEMMA: $what, attempt $try, [clock format [clock seconds] -format %H:%M:%S]"; flush stdout
+    if {[catch { launch_runs $run -jobs 1 {*}$args; wait_on_run $run } msg]} { puts "LEMMA: stopped: $msg" }
+    if {[get_property PROGRESS [get_runs $run]] eq "100%"} return
+    if {$run eq "synth_1"} { foreach x [unfinished] { puts "LEMMA: not finished: $x"; catch { reset_run $x } } } else { catch { reset_run $run } }
+    after 5000
+  }
+  puts "LEMMA: $what FAILED"; exit 1
+}
+set_param general.maxThreads 1
+step "synthesis" synth_1
+set_param general.maxThreads 2
 set_property STEPS.PHYS_OPT_DESIGN.IS_ENABLED true [get_runs impl_1]
-launch_runs impl_1 -to_step write_bitstream -jobs $jobs
-wait_on_run impl_1
-if {[get_property PROGRESS [get_runs impl_1]] ne "100%"} { puts "LEMMA: IMPLEMENTATION FAILED"; exit 1 }
+step "placing, routing and bitstream" impl_1 -to_step write_bitstream
 
+puts "LEMMA: writing reports"
 open_run impl_1
 report_timing_summary -file $here/build/timing.txt
 report_utilization -file $here/build/utilization.txt
