@@ -3,7 +3,7 @@
 # Lemma: a protocol emulator whose programs come with proofs
 
 Lemma is a small programmable chip that speaks wire protocols. UART, SPI and I2C are not circuits in it. They are short
-programs, loaded after the chip is made. It runs 21 so far, and **14 of them were written after the hardware was finished**, among them
+programs, loaded after the chip is made. It runs 21 so far, and **14 of them were written after the hardware was designed**, among them
 JTAG, SWD, I2S audio, and the target side of SPI and I2C. None needed a hardware change, and one engine can be given a new protocol
 while the other keeps working.
 
@@ -235,7 +235,7 @@ These are the final numbers, and the first ones were worse. The first host-port 
 were real holes: nothing checked an aborted transfer, or how the dedicated pins were wired. The chip was right, the tests
 were not good enough, and both now have tests. Changes that
 cannot be seen at the pins, or that keep the signals within the protocol's limits, are left out. The scripts in `verif/` list them for
-the RTL, the host port and the last group of programs; the bugs in the other programs were planted by hand. In that group, 62 more
+the RTL, the host port and the last group of programs; the bugs in the other programs were planted by hand. In that group, 56 more
 changes only made a step a little longer, and the program still met its rated speed. The I2C target's first round missed cases too: its
 controller never moved data together with the clock, and nobody had started the program in the middle of a transfer.
 
