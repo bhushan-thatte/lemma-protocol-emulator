@@ -56,7 +56,7 @@ Locations 0 to 9: `pins`, `x`, `y`, `null`, `isr`, `osr`, `timer`, `crc`, `pindi
 writes all except `osr` and `timer`. `mov` writes all. `out crc` takes one bit at a time.
 
 The assembler is `tools/asm.py`. A program file also holds its configuration (`.cfg`, `.side_set`, `.wrap_target`, `.wrap`),
-so one file describes a whole protocol. `prog/` has 21 examples, with the FIFO format of each in its first lines.
+so one file describes a whole protocol. `prog/` has 23 examples, with the FIFO format of each in its first lines.
 
 ### Host port
 
@@ -100,4 +100,4 @@ program, and `test/test.py` has a complete host.
 ## External hardware
 
 None for step 2. For real protocols, whatever you want to talk to. Open-drain buses (I2C, 1-Wire, PS/2) need pull-up resistors
-to 3.3 V, typically 4.7 kΩ. USB and Ethernet need their usual external parts.
+to 3.3 V, typically 4.7 kΩ. USB, Ethernet and CAN need their usual external parts.

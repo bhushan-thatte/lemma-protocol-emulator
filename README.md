@@ -3,8 +3,8 @@
 # Lemma: a protocol emulator whose programs come with proofs
 
 Lemma is a small programmable chip that speaks wire protocols. UART, SPI and I2C are not circuits in it. They are short
-programs, loaded after the chip is made. It runs 21 so far, and **14 of them were written after the hardware was designed**, among them
-JTAG, SWD, I2S audio, and the target side of SPI and I2C. None needed a hardware change, and one engine can be given a new protocol
+programs, loaded after the chip is made. It runs 23 so far, and **16 of them were written after the hardware was designed**, among them
+a CAN bus node, JTAG, SWD, I2S audio, and the target side of SPI and I2C. None needed a hardware change, and one engine can be given a new protocol
 while the other keeps working.
 
 What is new is what can be said about such programs. **The engine is proved to follow its
@@ -19,7 +19,7 @@ that is the idea here.
 | Clock | 60 MHz; the layout reaches 66.0 MHz at 1.08 V, 125 °C and 100.2 MHz at 1.2 V, 25 °C |
 | Proved hardware | the engines follow their instruction set for every program, setting and input; the FIFOs, pins, flags and host port are proved too |
 | Proved programs | UART transmit and receive, SPI master (mode 0), I2C master, SWD host |
-| Tested programs | 21, from 3 to 47 instructions each; 14 were added after the hardware |
+| Tested programs | 23, from 3 to 47 instructions each; 16 were added after the hardware |
 | Tiny Tapeout flow | layout, precheck and gate-level tests all pass |
 
 - [Datasheet](docs/info.md): pins, instruction set, registers, host commands
@@ -99,6 +99,8 @@ bit:
 | JTAG host | 6 | tests, **added after the RTL** |
 | SPI target, up to 3 MHz | 19 | tests, **added after the RTL** |
 | I2C target, up to 1 MHz | 47 | tests, **added after the RTL** |
+| CAN 2.0 receive with CRC check and acknowledge, up to 1 Mbit/s | 46 | tests, **added after the RTL** |
+| CAN 2.0 transmit with arbitration, up to 1 Mbit/s | 18 | tests, **added after the RTL** |
 
 ### Protocols the chip was not built around
 
@@ -123,6 +125,13 @@ The last group plays the other side. As a target the chip has to follow a clock 
 The SPI target drops a byte that is cut short and starts the next frame clean. The I2C target finds START and STOP at any
 point, leaves other devices' traffic alone, and holds the clock until its host has decided what to answer, so the host can imitate
 any device, at any number of addresses. Its test plays a memory at two addresses.
+
+CAN was the last and the hardest. The two programs run together, one per engine, and fill the program memory exactly: 46 + 18 = 64.
+The transmitter falls silent within one bit when another node wins the bus. The receiver removes stuffed bits, stays in step with
+the sender's edges, and drives the acknowledge slot itself, only if the CRC register has come out right. A node must not acknowledge
+its own frame, and that needs no instruction: the host asks for one bit too many, and the CRC cannot match. In simulation, against
+independent nodes with clocks up to 1.5% off, it handles standard, extended and remote frames, lost arbitration, and broken frames. The host
+builds outgoing frames, checksum and stuffing included, and must look in every 3 µs at 1 Mbit/s. Error frames and error counters are not implemented.
 
 SWD then went all the way: its [specification](formal/swd.sv) was written after the hardware was frozen, and the program is
 proved against it. A new protocol can get the same treatment as the ones the chip was designed for.
@@ -215,9 +224,9 @@ that satisfies them, and it has to reject broken designs:
 
 | Method | What it catches | Result |
 |---|---|---|
-| Golden model in Python, against the RTL in Verilator | Any difference in any engine register, on any clock, for every program and for random programs | 153 of 153 tests pass |
-| Device models that see only the wires and enforce timing limits | A program and its test sharing one misunderstanding | included in the 153 |
-| Comparison with an independent PIO emulator | The golden model being wrong where Lemma and PIO agree | included in the 153 |
+| Golden model in Python, against the RTL in Verilator | Any difference in any engine register, on any clock, for every program and for random programs | 174 of 174 tests pass |
+| Device models that see only the wires and enforce timing limits | A program and its test sharing one misunderstanding | included in the 174 |
+| Comparison with an independent PIO emulator | The golden model being wrong where Lemma and PIO agree | included in the 174 |
 | Pin-level tests through the real host port | Loading, status, errors, pin wiring | 11 of 11, on RTL and on the final netlist |
 | Hand-built arithmetic proved equal to `+`, `-`, `<` | Mistakes in the optimised adders | proved for all operands |
 
@@ -229,17 +238,17 @@ The tests were themselves evaluated by fault injection. Bugs were planted one at
 | Host port and top level | 32 | 32 |
 | Golden model | 27 | 27 |
 | WS2812, 1-Wire, PS/2, SWD, USB and Ethernet receive programs | 47 | 47 |
-| I2S, display, JTAG, SPI modes 1 to 3, SPI and I2C target programs | 263 | 263 |
+| I2S, display, JTAG, SPI modes 1 to 3, SPI and I2C target, CAN programs | 401 | 401 |
 
 These are the final numbers, and the first ones were worse. The first host-port round missed 12 bugs, and most of those
 were real holes: nothing checked an aborted transfer, or how the dedicated pins were wired. The chip was right, the tests
 were not good enough, and both now have tests. Changes that
 cannot be seen at the pins, or that keep the signals within the protocol's limits, are left out. The scripts in `verif/` list them for
-the RTL, the host port and the last group of programs; the bugs in the other programs were planted by hand. In that group, 56 more
+the RTL, the host port and the last group of programs; the bugs in the other programs were planted by hand. In that group, 74 more
 changes only made a step a little longer, and the program still met its rated speed. The I2C target's first round missed cases too: its
 controller never moved data together with the clock, and nobody had started the program in the middle of a transfer.
 
-**Not checked:** real devices, other than through models written for this project; USB and Ethernet line electronics.
+**Not checked:** real devices, other than through models written for this project; USB, Ethernet and CAN line electronics.
 
 ## Reaching 60 MHz
 
@@ -284,7 +293,7 @@ zed/sim/build.sh && tclsh zed/sim/run.tcl 1024 93184 20   # the board demo, simu
 
 python verif/mutate_rtl.py             # plant 48 bugs in the RTL: about 5 minutes
 python verif/mutate_host.py            # plant 32 bugs in the host port: about 4 minutes
-python verif/mutate_prog.py            # plant 263 bugs in the last eight programs: about 5 minutes
+python verif/mutate_prog.py            # plant 401 bugs in the last ten programs: about 10 minutes
 
 pip install yowasp-yosys yices-solver  # plus SymbiYosys (sby)
 python formal/arith.py                 # seconds

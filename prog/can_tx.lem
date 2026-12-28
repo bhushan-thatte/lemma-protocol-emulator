@@ -1,0 +1,38 @@
+; CAN 2.0 transmitter with arbitration. TXD=P0, RXD=P1, 30 ticks per bit. Needs can_rx on the other engine, which finds the idle bus.
+; TX FIFO: a word n - 1, then n bits, MSB first: the frame from start bit to CRC with its stuffed bits already in place, in
+; n/32 + 1 words (rounded down, so the last one is never used up). The host builds frames ahead of time; what cannot wait is
+; done here. Queue the next frame after the reply.
+; Reads back every recessive bit. If another node pulls it low, this one falls silent within that bit, drops the rest and
+; replies FFFFFFFF. Otherwise it replies with the acknowledge slot: 0 = somebody received the frame.
+.cfg out_right 0
+.cfg in_right 0
+.cfg autopull 1
+.cfg jmp_pin 1
+.cfg in_base 1
+.cfg pin_out 1
+.cfg pin_oe 1
+.wrap_target
+  pull
+  wait 1 irq 2 [5]
+  out x 32
+bit:
+  out y 1
+  mov pins y [19]
+  jmp !y sent0
+  jmp pin ok
+lost:
+  out null 1
+  jmp x-- lost
+  mov isr !null
+  jmp reply
+sent0:
+  nop
+ok:
+  jmp x-- bit [6]
+  nop
+  set pins 1 [29]        ; CRC delimiter
+  nop [20]
+  in pins 1              ; acknowledge slot
+reply:
+  push
+.wrap

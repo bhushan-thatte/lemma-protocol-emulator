@@ -11,7 +11,8 @@ def harmless(prog, l, n):
     return bool(re.match(r"  jmp x-- (left|right)", l)) and n in (l.replace("side 1", "side 0"), l.replace("side 3", "side 2"))
 PROGS = {"i2s": ("test_unplanned", "test_i2s_duplex"), "oled": ("test_unplanned", "test_oled"), "jtag": ("test_targets", "test_jtag"),
          "spi_mode1": ("test_targets", "test_spi_modes"), "spi_mode2": ("test_targets", "test_spi_modes"), "spi_mode3": ("test_targets", "test_spi_modes"),
-         "spi_target": ("test_targets", "test_spi_target"), "i2c_target": ("test_targets", "test_i2c_target")}
+         "spi_target": ("test_targets", "test_spi_target"), "i2c_target": ("test_targets", "test_i2c_target"),
+         "can_rx": ("test_can", "test_"), "can_tx": ("test_can", "test_")}
 def variants(prog, l):
     l = l.split(";")[0].rstrip(); d = re.search(r"\[(\d+)\]", l); side = re.search(r"side (\d)", l); new = []
     new.append(l.replace(d[0], f"[{int(d[1]) + 1}]") if d and int(d[1]) < 7 else l.replace(d[0], "[1]") if d else l + " [1]")

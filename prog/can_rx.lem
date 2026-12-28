@@ -1,0 +1,87 @@
+; CAN 2.0 receiver, standard and extended frames. TXD=P0 (for the acknowledge), RXD=P1. 30 ticks per bit: div 4 = 500 kbit/s,
+; div 2 = 1 Mbit/s, div 8 = 250 kbit/s. Used on one engine with can_tx on the other, the two make a CAN node.
+; Removes stuffed bits, checks the CRC in hardware, and answers in the acknowledge slot only if it is right.
+; Takes its timing from every edge from recessive (1) to dominant (0).
+; The length of a frame is inside the frame, so the host asks for it in pieces. TX FIFO: ~(bits - 1), at least 2 bits. First ask
+; for 32; the reply is one byte per word, and the next piece must be queued before the first one is over. Queue nothing after
+; the last piece until the result has come: the CRC register, 0 = right and acknowledged; FFFFFFFF = six equal bits (an error).
+; To listen without acknowledging, ask for one bit too many: a good frame then ends in 4CD1.
+.cfg set_base 0
+.cfg jmp_pin 1
+.cfg in_base 1
+.cfg in_right 0
+.cfg autopush 1
+.cfg push_thr 8
+.cfg pull_thr 5          ; length of the edge search below
+.cfg crc_in 1
+.cfg crc_poly 19665      ; 0x4CD1 = x15+x14+x10+x8+x7+x4+x3+1, reflected
+.cfg pin_out 1
+.cfg pin_oe 1
+.wrap_target
+idle:
+  set x 31               ; the bus is free after 10.7 recessive bits
+free:
+  jmp pin quiet
+  jmp idle
+quiet:
+  jmp x-- free [8]
+  irq set 2              ; tells can_tx that it may start
+  pull
+  mov x !osr
+  mov crc null
+  wait 0 pin 0 [12]      ; start of frame
+  irq clear 2
+  jmp fresh
+was1:
+  jmp pin same           ; the sample, in the middle of the bit, when the last bit was 1
+other:
+  jmp !y stuffed         ; five equal bits before this one: it carries nothing
+fresh:
+  set y 4                ; four more like this may follow
+data:
+  in pins 1
+  jmp x-- pad
+  pull noblock           ; end of the piece. No other one queued gives x = 0
+  mov x !osr
+  jmp !x done
+next:
+  jmp pin high
+  nop [20]
+was0:
+  jmp pin other          ; the sample, when the last bit was 0
+same:
+  jmp y-- data [1]
+  mov x !null            ; six equal bits
+  mov isr x
+  jmp report
+pad:
+  jmp next [2]
+stuffed:
+  set y 4 [4]
+  jmp next
+high:                    ; after a 1, look for the falling edge around the end of the bit
+  mov osr null
+look:
+  jmp pin still
+  jmp was1 [11]          ; found: the next sample is half a bit from here
+still:
+  out null 1
+  jmp !osre look
+  jmp was1 [4]           ; none: the next sample is one bit after the last
+done:
+  mov x crc
+  mov isr crc
+report:
+  push
+  jmp !x good
+  jmp idle
+good:
+  jmp !y late            ; the CRC itself ended in five equal bits: one more stuffed bit
+ack:
+  set pins 1 [31]
+  set pins 0 [29]
+  set pins 1
+  jmp idle
+late:
+  jmp ack [29]
+.wrap
