@@ -30,7 +30,7 @@ tclsh zed/sim/run.tcl 1024 93184 20    # the full demo: under a minute. Prints w
 ## Build and run it
 
 ```bash
-vivado -mode batch -source build.tcl   # in this folder; no board needed. Writes build/lemma.bit
+vivado -mode batch -notrace -source build.tcl   # in this folder, or double-click build.bat on Windows. No board needed
 ```
 
 Then in Vivado's Tcl console, with the board on and its PROG connector plugged in: `source hw.tcl`, then `demo`, `soak 60` (minutes)

@@ -21,3 +21,7 @@ zed/build/
 zed/sim/obj/
 .Xil/
 vivado*
+zed/build.log
+zed/build.jou
+zed/mem.txt
+*.backup.*
