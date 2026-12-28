@@ -1,15 +1,20 @@
-# Lab session: connects to the ZedBoard, loads the bitstream and the demo. In the Vivado Tcl console:
-#   source <this folder>/hw.tcl
-# and then: demo            the whole demonstration, about a minute
-#           soak 60         repeat it for 60 minutes and keep counting errors
+# Lab session: connects to the ZedBoard, loads the bitstream and the demo. On Windows, double-click lab.bat.
+# Commands: demo            the whole demonstration, about a minute, then the music keeps playing
+#           soak 60         swap protocols and test the codec memory for 60 minutes, counting errors
 #           capture i2c     save a logic-analyser picture of one protocol: i2c, display or i2s
+#           flip            turn the display's picture round      volume 30   0 to 57, 57 is loud      music_off
+# Everything printed is also added to build/results.txt.
 set zed [file dirname [file normalize [info script]]]
 proc pause {ms} { after [expr {int(ceil($ms))}] }
 source $zed/demo.tcl
+proc say {s} { puts $s; flush stdout; set f [open $::zed/build/results.txt a]; puts $f $s; close $f }
 
 catch { open_hw_manager }
 if {[llength [get_hw_servers -quiet]] == 0} { connect_hw_server }
-if {[llength [get_hw_devices -quiet]] == 0} { open_hw_target }
+if {[llength [get_hw_devices -quiet]] == 0 && [catch { open_hw_target } msg]} {
+  error "The board was not found. Check: power switch on and green LED lit; USB cable in the connector marked PROG, not UART; a cable that\
+carries data; no other Vivado window open. If all that is right, install the cable driver (see rehearse.tcl). Vivado said: $msg"
+}
 set dev [lindex [get_hw_devices xc7z020*] 0]
 if {$dev eq ""} { error "No Zynq found. Check the power switch and that the USB cable is in the PROG connector." }
 current_hw_device $dev
@@ -22,6 +27,7 @@ if {[llength [get_hw_axis]] == 0} { error "The JTAG port of the design was not f
 reset_hw_axi [get_hw_axis]
 find_order
 if {[rget 0] != 0x4C4D5A31} { error "Unexpected design on the board: [hex [rget 0]]" }
+say "==== [clock format [clock seconds] -format {%Y-%m-%d %H:%M:%S}]  board connected, [file size $zed/build/lemma.bit] byte bitstream loaded"
 puts "Connected. Now type: demo"
 
 proc capture {what} {

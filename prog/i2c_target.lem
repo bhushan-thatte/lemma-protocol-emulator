@@ -1,0 +1,77 @@
+; I2C target: another chip is the controller. SDA=P0 SCL=P1, open drain. Run at div 1 (100 kHz, 400 kHz and 1 MHz buses).
+; The host is the device, so it can be any device at any number of addresses. After each byte the program holds SCL low
+; until the host has answered. The hold time after SCL falls is 9 clocks or more, the set-up time before it rises 8. Repeated START and STOP are found at any point, and STOP sets flag 0.
+; RX word after a byte from the controller: bits 7..0 the byte, bit 8 set when it follows a START (it is an address).
+;    answer: [31] acknowledge slot (0 = ACK)  [30] send next  then either [29:22] the byte to send, or [29] = 1: ignore the
+;    bus until the next START (not our address)
+; RX word after a byte we sent: bit 0 = the controller's acknowledge (0 = it wants more)
+;    answer: [31] send another  [30:23] the byte. 0 waits for STOP or START
+.side_set 1 opt
+.cfg side_base 1
+.cfg jmp_pin 1
+.cfg od_mask 3
+.cfg pin_out 3
+.cfg pin_oe 3
+.cfg out_right 0
+.cfg in_right 0
+.wrap_target
+idle:
+  mov x !null            ; never reaches a byte: only START leads out of here
+bit:
+  wait 1 pin 1 side 1
+  mov osr ::pins         ; next bits: SDA, SCL
+  in pins 1
+  jmp osrb one
+zero:                    ; SDA was low when SCL rose. If it rises before SCL falls, that is STOP
+  mov osr ::pins
+  jmp osrb rose
+  jmp pin zero          ; SCL fell: the look below then finds it low and goes on
+one:                     ; SDA was high. If it falls before SCL does, that is START
+  mov osr ::pins
+  jmp osrb same
+  out null 1
+  jmp osrb start         ; SCL was still high in the same look
+same:
+  jmp pin one
+next:
+  jmp x-- bit
+  push side 0            ; a whole byte: hold the clock and ask the host
+  pull
+  out pins 1 [7]
+  wait 1 pin 1 side 1    ; the acknowledge clock
+  wait 0 pin 1 [7]
+  set pins 1
+  out y 1
+  jmp !y more
+send:
+  set x 7
+sbit:
+  out pins 1 [7]
+  wait 1 pin 1 side 1
+  wait 0 pin 1 [7]
+  jmp x-- sbit
+  set pins 1
+  wait 1 pin 1
+  in pins 1
+  wait 0 pin 1
+  push side 0
+  pull
+  out y 1
+  jmp !y idle
+  jmp send
+more:
+  jmp osrb idle
+  set x 7
+  jmp bit
+start:
+  mov isr !null          ; marks the next byte as an address
+  set x 7
+  wait 0 pin 1
+  jmp bit
+rose:
+  out null 1
+  jmp osrb stop
+  jmp next
+stop:
+  irq set 0
+.wrap

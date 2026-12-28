@@ -25,3 +25,5 @@ zed/build.log
 zed/build.jou
 zed/mem.txt
 *.backup.*
+zed/rehearse.log
+zed/lab.log

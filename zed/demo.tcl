@@ -3,6 +3,7 @@ source [file dirname [file normalize [info script]]]/lemma.tcl
 set CLK 60000000.0
 set VOL 37                   ;# 57 is 0 dB, so this is -20 dB: safe for headphones
 set results {}
+set ORIENT {0xA1 0xC8}        ;# which way up the display is; `flip` turns it round
 proc say {s} { puts $s; flush stdout }
 proc verdict {name ok detail} { lappend ::results [list $name $ok]; say [format "%-6s %-34s %s" [expr {$ok ? "PASS" : "FAIL"}] $name $detail] }
 
@@ -33,12 +34,17 @@ proc display_on {} {
   oled_power 0 0 0; rset 1 3; pause 2
   oled_power 1 0 0; pause 2; oled_power 1 1 0; pause 2
   use_program oled
-  oled_send [oled_bytes 0 {0xAE 0xD5 0x80 0xA8 0x1F 0xD3 0x00 0x40 0x8D 0x14 0x20 0x00 0xA1 0xC8 0xDA 0x02 0x81 0x8F 0xD9 0xF1 0xDB 0x40 0xA4 0xA6}]
+  oled_send [oled_bytes 0 [concat {0xAE 0xD5 0x80 0xA8 0x1F 0xD3 0x00 0x40 0x8D 0x14 0x20 0x00} $::ORIENT {0xDA 0x02 0x81 0x8F 0xD9 0xF1 0xDB 0x40 0xA4 0xA6}]]
   oled_show {{} {} {} {}}
   oled_power 1 1 1; pause 100
   oled_send [oled_bytes 0 {0xAF}]
   oled_show {"LEMMA" "PROTOCOL EMULATOR" "SPI DISPLAY PROGRAM" "8 INSTRUCTIONS"}
   verdict "display (SPI + D/C)" 1 "look: four lines of text must be readable"
+}
+
+proc flip {} {
+  set ::ORIENT [expr {$::ORIENT eq {0xA1 0xC8} ? {0xA0 0xC0} : {0xA1 0xC8}}]
+  use_program oled; oled_send [oled_bytes 0 $::ORIENT]; oled_show {"LEMMA" "PROTOCOL EMULATOR" "SPI DISPLAY PROGRAM" "8 INSTRUCTIONS"}
 }
 
 # ---- audio codec: ADAU1761 at address 0x3B, 12 MHz master clock = 512 x 23437.5 Hz, no PLL
@@ -111,7 +117,8 @@ proc music_on {{words 0}} {
   foreach {n bad lo hi late} [read_checker] {}
   verdict "I2S stream" [expr {$n > 0 && !$bad}] "$n frames so far, $bad wrong"
 }
-proc volume {v} { use_program i2c; foreach r {0x4023 0x4024} { creg $r [expr {$v << 2 | 3}] }; foreach r {0x4023 0x4024} { incr ::i2c_bytes; if {[cread $r 1] != ($v << 2 | 3)} { incr ::i2c_bad } } }
+proc music_off {} { chip_control [expr {$::running & 1}] 0 2; rset 21 4 }
+proc volume {v} { set v [expr {max(0, min(57, $v))}]; use_program i2c; foreach r {0x4023 0x4024} { creg $r [expr {$v << 2 | 3}] }; foreach r {0x4023 0x4024} { incr ::i2c_bytes; if {[cread $r 1] != ($v << 2 | 3)} { incr ::i2c_bad } } }
 
 # ---- the point of the demo: engine 0 changes protocol again and again while engine 1 streams
 proc live {rounds} {

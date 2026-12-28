@@ -1,0 +1,18 @@
+; JTAG host. TDI=P0 TMS=P1 TCK=P2 TDO=P3. 4 ticks per clock, 7.5 MHz at div 2, the fastest allowed.
+; FIFO word: bits 4..0 = number of clocks - 1 (up to 13), then one pair per clock, TDI first, from bit 5 upwards.
+; Every word replies with the TDO bits, oldest in the lowest place of the used bits (left-aligned: shift right by 32 - clocks).
+; The host walks the state machine; any path and any register length can be made from such words.
+.side_set 1
+.cfg side_base 2
+.cfg in_base 3
+.cfg out_count 2
+.cfg pin_oe 7
+.wrap_target
+  pull side 0
+  out x 5 side 0
+bit:
+  out pins 2 side 0 [1]  ; the device reads TDI and TMS on the rising edge
+  in pins 1 side 1       ; and moved TDO on the last falling one
+  jmp x-- bit side 1
+  push side 0
+.wrap

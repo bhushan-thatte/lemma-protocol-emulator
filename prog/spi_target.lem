@@ -1,0 +1,37 @@
+; SPI target (mode 0, MSB first, full duplex): another chip is the master. SCK=P0 MOSI=P1 CS=P2 (low = selected) MISO=P3.
+; MISO is driven only while selected. RX FIFO: one word per complete byte. A byte cut short by CS is thrown away, and the next
+; frame starts clean. TX FIFO: byte in bits 31..24; with nothing to send it answers 0. The next byte is fetched when the one
+; before it ends, so a word queued beyond the end of a frame is dropped. Run at div 1. SCK up to clk/20 (3 MHz at 60 MHz),
+; and CS must fall 10 clocks before the first SCK edge.
+.cfg in_base 1
+.cfg jmp_pin 0
+.cfg out_base 3
+.cfg set_base 3
+.cfg out_right 0
+.cfg in_right 0
+.wrap_target
+  set pindirs 0
+  wait 0 gpio 2
+  set pindirs 1
+byte:
+  set x 7
+  pull noblock           ; an empty FIFO copies x, whose top byte is 0
+bit:
+  out pins 1
+  mov y osr              ; osr is needed to look at the pins
+poll:
+  mov osr ::pins         ; next bits: MOSI, CS
+  out null 1
+  jmp osrb drop          ; deselected
+  jmp pin high
+  jmp poll
+high:
+  in pins 1
+  mov osr y
+  wait 0 gpio 0
+  jmp x-- bit
+  push
+  jmp byte
+drop:
+  mov isr null
+.wrap

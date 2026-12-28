@@ -1,13 +1,15 @@
 import random, sys, pathlib, pytest
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import rtl, test_model as tm, test_unplanned as tu
+import rtl, test_model as tm, test_unplanned as tu, test_targets as tt
 from rtl import *
 from isa import *
 @pytest.fixture(scope="session", autouse=True)
 def built(): rtl.build()
 FW = [(tm.test_uart_tx, d) for d in (1, 3)] + [(tm.test_uart_rx, e) for e in (-.03, 0, .03)] + [(tm.test_autobaud, b) for b in (24, 65.1, 260.4)] + \
      [(tm.test_spi, d) for d in (1, 2, 7)] + [(tm.test_i2c, s) for s in (0, 200)] + [(tm.test_usb_ls,), (tm.test_ethernet,), (tm.test_uart_framing_error,)] + \
-     [(tu.test_ws2812,), (tu.test_onewire, 0), (tu.test_onewire, 1), (tu.test_onewire_nobody_home,), (tu.test_ps2, 30), (tu.test_ps2, 50), (tu.test_swd, 2), (tu.test_swd, 5), (tu.test_usb_ls_rx, 15000, 12, 4), (tu.test_usb_ls_rx, -15000, 12, 4), (tu.test_usb_loopback,), (tu.test_eth10_rx, 61, 100, .5, 1), (tu.test_eth10_rx, 63, -100, .5, 0), (tu.test_eth_loopback,), (tu.test_i2s_duplex,), (tu.test_oled,)]
+     [(tu.test_ws2812,), (tu.test_onewire, 0), (tu.test_onewire, 1), (tu.test_onewire_nobody_home,), (tu.test_ps2, 30), (tu.test_ps2, 50), (tu.test_swd, 2), (tu.test_swd, 5), (tu.test_usb_ls_rx, 15000, 12, 4), (tu.test_usb_ls_rx, -15000, 12, 4), (tu.test_usb_loopback,), (tu.test_eth10_rx, 61, 100, .5, 1), (tu.test_eth10_rx, 63, -100, .5, 0), (tu.test_eth_loopback,), (tu.test_i2s_duplex,), (tu.test_oled,),
+     *[(tt.test_spi_modes, m, d, l) for m in (1, 2, 3) for d, l in ((2, 1), (5, 3))], (tt.test_jtag, 2), (tt.test_jtag, 7),
+     (tt.test_spi_target, 10), (tt.test_spi_target, 13), (tt.test_i2c_target, 400), (tt.test_i2c_target, 1000)]
 @pytest.mark.parametrize("t", FW, ids=lambda t: t[0].__name__ + "".join(map(str, t[1:])))
 def test_firmware_lockstep(t, monkeypatch):
     Rec.log = bytearray(); made = []
